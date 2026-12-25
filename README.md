@@ -1,0 +1,188 @@
+# Wyrdhearth
+
+**Roll a hero. Win a banner. Raise a roof. Put the fire back.**
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Perl](https://img.shields.io/badge/Perl-5-purple.svg)](https://www.perl.org/)
+
+A single-player fantasy role-playing game for the terminal, in Perl and Curses.
+Concept by Spike, vibe-coded by Claude.
+
+Nine Hearths once held back the dark. Two are lost, six lie in the hands of things that should
+not hold a fire, and in the first of them sits the king who put it out. You start with a cheap
+weapon and three red draughts. You finish, if you finish, with a relic, an army and a house.
+
+Every world, dungeon, monster band, encounter and piece of loot is random.
+
+```
+                      .-.                       .-.                       .-.
+                     (o o)                     (o o)                     (o o)
+                     |=|=|                     |=|=|                     |=|=|
+                    /|_|_|\                   /|_|_|\                   /|_|_|\
+                   Bone piper                Bone piper                Bone piper
+```
+
+## The name
+
+**Wyrd** is Old English for fate: *what comes to be*. It grew from the verb *weorþan*, "to become",
+and behind that lies an older root meaning "to turn". Its Norse sister is *Urðr*, the name of one
+of the Norns who shape the lives of men. It is also where we get **weird**. Shakespeare's Weird
+Sisters were not odd; they were the sisters of fate, and the modern meaning came later. The poet of
+*Beowulf* put it plainly: *Gæð a wyrd swa hio scel*, "fate goes ever as she must."
+
+**Hearth** is Old English *heorð*, the fireplace, and by extension the house and home around it. Its
+root probably means "to burn". A lord's sworn companions were his *heorðgeneatas*, his
+**hearth-companions**, the people who shared his fire. That is the word used for the followers who
+mourn Beowulf at the very end of the poem.
+
+**Wyrdhearth** is a modern joining of the two, not a word the Anglo-Saxons left us. It describes the
+game: *wyrd* is the dice, and the *hearth* is what you make of them. You begin with whatever fate
+rolls you, gather companions, and end up with a fire of your own for them to sit around.
+
+## Running it
+
+```bash
+./launch_wyrdhearth.sh
+```
+
+You need Perl 5.20 or later with `Curses` (`cpan Curses`), and a terminal of at least 80 x 24.
+Bigger is better, and 256 colours are used if you have them.
+
+## The life of a hero
+
+| Level | What happens |
+|---|---|
+| 1 | Choose from 7 peoples and 8 crafts. Re-roll attributes as often as you like, set a roll aside, swap two values |
+| 2-20 | Each level raises an attribute of your choice; new skills at 3, 5, 8, 12 and 16 (clerics start with two) |
+| 3 | Rangers learn to tame an animal, mages to call a familiar (`e`). Everyone else can buy a dog, cat or hawk |
+| 8 | Magic garb made for your craft |
+| 9 | **The Calling**: a title and followers, different for all 56 pairings. A human warrior becomes Captain of the Guard, an orc shaman the Prophet of the Red Moon, a halfling necromancer the Undertaker General |
+| 10 | Your relic weapon finds you |
+| 15 | Build a manor, mage tower, castle, lodge, temple or barrow anywhere in the wild |
+| 20 | The summit |
+
+**Winning.** Defeat the six Wardens, take their Embers, and walk into the First Hearth.
+
+**Companions** fight beside you and each kind has a talent: wolves draw blood, bats heal you, crows
+steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage is random.
+
+**The world** has nine kinds of country, from meadow to the Unlit Lands, and gets more dangerous
+the farther you walk from home. The panel shows how dangerous. Type a word as the world seed to
+share a world with a friend.
+
+**Packs.** Underground a small letter is a lone foe and a CAPITAL is a pack. The panel lists who is
+in sight, how many there are, and how the fight looks, from easy to DEADLY.
+
+**Death.** In an ordinary chronicle you wake in town, poorer. In a **hardcore** chronicle the
+save is erased and your name goes to the Hall of the Fallen.
+
+## Followers
+
+At level 9 comes **the Calling**. Your people and your craft together decide your title and who
+answers: 7 peoples x 8 crafts, 56 different followings. An orc warrior becomes Warchief of a band of
+reavers. A goblin mage becomes the Grand Explodomancer, adored by fuse-lighters with no eyebrows.
+
+**How they fight** depends on your craft:
+
+| Craft | Followers | How more join | Pay |
+|---|---|---|---|
+| Warrior, paladin | hold the line and take blows meant for you | hired in towns | daily |
+| Ranger | loose arrows from behind you | hired in towns | daily |
+| Rogue | strike from the flanks, may cause bleeding | hired in towns | daily |
+| Mage | small magics that hit every foe at once | find you on their own | none |
+| Cleric | mend you each turn | find you on their own | none |
+| Shaman | curses that weaken foes | find you on their own | none |
+| Necromancer | shamble in front, and do not mind | rise from those you defeat | none |
+
+- **Orders** (`f`, or `o` in a fight). *Strike*: full strength. *Guard me*: they draw far more blows
+  and suffer less from each, but hit weakly. *Hold back*: they sit the fight out.
+- **Experience.** They improve together, from green through blooded, seasoned and veteran to fabled,
+  which makes them 75% stronger than when they started.
+- **Losses.** Some of the fallen are only wounded and come back. The rest are gone for good.
+- **Wages.** If you cannot pay hired followers, they take what you have and one leaves each night.
+- **How many** you can lead grows with your level and your Presence. A hold adds more, and so does
+  its Great Hall. Humans can lead one extra and goblins two.
+
+## Holds
+
+At level 15, stand anywhere in the wild (not on a road) and press `B`. Building takes a week, and
+your craft's favoured hold costs 40% less.
+
+```
+ |>        |>       |>
+[^^]_nnnn_[^^]_nn_[^^]
+|  | [] [] |  | [] |
+|  |___  __|  |____|
+|  |   ||  |  |    |
+|__|___||__|__|____|__
+```
+
+| Hold | Gold | Gives you, wherever you are | Extra followers | Defence | Favoured by |
+|---|---|---|---|---|---|
+| Manor House | 1500 | +20% gold found; earns half as much income again | 2 | 10 | rogue |
+| Mage Tower | 2200 | +12% power, +15 focus; earns less | 1 | 20 | mage |
+| Castle | 3200 | +40 health, +20 armour | 5 | 50 | warrior |
+| Hunting Lodge | 1800 | +6% critical, +5% dodge | 3 | 20 | ranger, shaman |
+| Temple | 2200 | +6 health per turn, +10% spell ward | 3 | 25 | paladin, cleric |
+| Barrow-Hall | 1800 | +7% life steal; earns less | 4 | 35 | necromancer |
+
+**At home** you can rest for free, temper gear in your own smithy, and look after:
+
+- **The coffer**, where income gathers every day until you collect it. Raiders can take half.
+- **The stash**, for gear and gold. Raiders never find it, and dying only costs you gold you carry.
+- **The garrison**: post followers here to defend the place. They still count towards the number you
+  can lead, and hired ones still want paying.
+
+**Improvements** go up to level three:
+
+| | Each level gives |
+|---|---|
+| Walls & Ditch | +25 defence |
+| Great Hall | +2 followers |
+| Smithy | gear can be tempered two steps further, and cheaper |
+| Physic Garden | free draughts every three days |
+| Counting House | +50% hold income |
+| Library | +5% experience, +3% power |
+
+**Raids** come every couple of weeks and get stronger each time. Walls and garrison are weighed
+against the raiders: hold them off and you keep the spoils, fail and you lose half the coffer and
+perhaps some defenders. If you are at home, you fight them yourself, with the garrison beside you.
+Good defences mean fewer get over the wall.
+
+**Expeditions** send two or more followers out without you. Every traveller runs a risk, and
+experienced ones run less.
+
+| Expedition | Days | Brings back |
+|---|---|---|
+| Forage the countryside | 2 | draughts and gold |
+| Scout the far lands | 3 | new places on your map |
+| Raid a monster den | 4 | gold and magic gear |
+| Seek a lost relic | 7 | epic or legendary gear |
+
+## Keys
+
+| | |
+|---|---|
+| arrows, `hjkl`, `yubn` | move |
+| `g` `m` `r` `B` | travel to a known place, world map, rest, build a hold |
+| `i` `C` `p` `f` `e` `t` | pack, character, use a draught, followers, companion, tasks |
+| `x` `>` `<` `.` | dungeons: explore, to the stairs down, to the way out, wait |
+| `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere |
+| `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills, defend, item, orders, study, flee |
+| `S` `Q` `?` | save, save and quit, help |
+
+Saves live in `~/.wyrdhearth`; set `WYRDHEARTH_HOME` to move them. The game also saves by itself.
+
+## Development
+
+`prove -j8 t` runs the tests, which include a random player let loose on the real game.
+`tools/balance.pl` and `tools/pacing.pl` show how hard fights are and how long levels take. `tools/worth.pl` checks the game's item ratings against simulated fights.
+
+## Credits
+
+**Concept, direction and playtesting:** [Spike](https://github.com/michaellavery-grp), whose orc
+warrior found the bugs that the tests did not.
+**Vibe-coded by:** Claude (Anthropic), using [Claude Code](https://claude.com/claude-code), which
+wrote the code, the tests and the words.
+
+GPL v3. See [LICENSE](LICENSE).

@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+**Wyrdhearth** is an original single-player fantasy RPG for the terminal, in Perl with plain
+`Curses` (not Curses::UI). Keep names, text and mechanics original.
+
+## Running and testing
+
+```bash
+./launch_wyrdhearth.sh                      # needs 80 x 24
+prove -j8 t                                 # everything, about 25 seconds
+WYRD_SEED=500 WYRD_KEYS=8000 perl t/play_wild.t   # a longer random hunt
+perl tools/balance.pl 120 [normal|open|warden|king]    # win % / health left % / rounds, by class and level
+perl tools/worth.pl orc,warrior,7 [fights]  # item_score's worth of each bonus against simulated fights
+perl tools/pacing.pl                        # fights, deaths and gold on the way to level 20
+```
+
+`t/play.pl` holds the random player; the `t/play_*.t` files each run one part of it so they can
+run in parallel. It fails on any warning, crash, or text drawn off screen.
+
+## Layout
+
+- `lib/Wyrdhearth/Data.pm`: every table (races, classes, callings, monsters, items, events, holds). No logic.
+- `Rules.pm`: characters, items, loot, followers, holds. `derive($hero)` computes all totals.
+- `Battle.pm`: the fight engine, with `autoplay` for tests and tools. `Fight.pm`: its screen.
+- `World.pm`: overworld and dungeon generation, paths, line of sight.
+- `Game.pm`: title, creation, overworld, encounters, levels, death. `Places.pm`: same class; towns, dungeons, holds.
+- `UI.pm`: widgets over five primitives, with `UI::Term` (Curses) and `UI::Fake` (tests).
+- `Save.pm`: JSON saves and the Hall of the Fallen.
+
+## Conventions and traps
+
+- All game state is plain data in `$g->{S}`, saved as is. Put no objects or code refs in it.
+- Screen text is ASCII only. Hold art is 22 wide, foe art 9 wide; tests check both.
+- Death is an exception, `die { dead => cause }`, caught in `Game::play`. So is quitting.
+- Never name a lexical `$a` or `$b` in a scope that calls `sort`.
+- Hardcore saves carry `infight` during a battle, so killing the program is no escape.
+- Ranged play: `%REACH` (weapons) and `far` (classes) in Data.pm; `shoot`, `cast`, `_volley` in Places.pm.
+  In the wild there are no foes on the map, so `open => 1` lets ranged heroes start a fight early.
+- Companions: `%PET` in Data.pm, `pet_*` in Rules.pm, `_pet` in Battle.pm, `companion` in Places.pm.
+  Use `pet_up($h)` to ask whether one is present and able. Hardcore pets die; others are `down` until rest.
+- After changing any number in fights or loot, run both tools and look at the curve.
+- `item_score` decides every `^`/`=` mark, `E` and sell-all. A new bonus, or a change to how one works in `Battle.pm`, needs a matching term there; check with `tools/worth.pl`. Prices (`item_value`) use `%WORTH` and do not know the hero.
