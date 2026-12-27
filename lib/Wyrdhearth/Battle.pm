@@ -22,13 +22,27 @@ sub make_foe ($t, $lv, %o) {    # $t: a row of %MONSTER
     $f->{hp} = $f->{mhp} = max(4, int((12 + 8.5 * $lv) * $late * $hm * $p->[1] * (.92 + rand .16)));
     $f->{dmg} = (3.2 + 2.0 * $lv) * $late * $dm * $p->[2];
     $f->{xp} = int((5 + 3 * $lv) * ($e ? 2 : $o{boss} ? 1.5 + 1.5 * $o{boss} : 1) * ($hm + $dm) / 2 / ($o{boss} ? 1.6 : 1));
-    $f->{gold} = int((2 + 1.5 * $lv) * (.5 + rand) * ($e ? 3 : $o{boss} ? 5 : 1));
+    $f->{gold} = int((2 + 1.5 * $lv) * $HAUL{$fam}{gold} * (.5 + rand) * ($e ? 3 : $o{boss} ? 5 : 1));
     return $f;
 }
 sub random_foes ($biome, $lv, $n) {
     my $pool = $MONSTER{$biome} || $MONSTER{meadow};
     my $lead = pick(@$pool);
     return [map { make_foe(chance(60) ? $lead : pick(@$pool), max(1, $lv - ($n > 2)), plain => $_ > 1) } 1 .. $n];
+}
+# What the fallen leave behind: { shiny => [[name, gold]], items => [], brews => [keys] }
+sub haul ($h, $foes) {
+    my %r = (shiny => [], items => [], brews => []);
+    my $luck = $h->{race} eq 'halfling' ? 25 : 0;
+    my $gm = 1 + derive($h)->{gold} / 100;
+    for my $f (@$foes) {
+        my ($t, $lv) = ($HAUL{ $f->{fam} }, $f->{lv});
+        if ($f->{elite} || $f->{boss}) { push @{ $r{items} }, make_item($lv, max(2, roll_rarity($lv, $luck + 30)), hero => $h) }
+        elsif (chance($t->{gear} * (1 + $luck / 100))) { push @{ $r{items} }, make_item($lv, min(4, roll_rarity($lv, $luck)), hero => $h, slot => pick(@{ $t->{slots} })) }
+        push @{ $r{shiny} }, [pick(@{ $t->{things} }), max(1, int((3 + 1.3 * $lv) * (.6 + rand .9) * $gm))] if chance($t->{shiny});
+        if (chance($t->{brew})) { my $c = pick(@{ $t->{brews} }); push @{ $r{brews} }, $c eq 'heal' ? $lv > 12 ? 'heal3' : $lv > 6 ? 'heal2' : 'heal1' : $c }
+    }
+    return \%r;
 }
 sub group_size ($h, $lv) {
     my $n = weighted({ 1 => 40, 2 => $lv < 2 ? 12 : 38, 3 => $lv < 4 ? 0 : 18, 4 => $lv < 8 ? 0 : 6 });

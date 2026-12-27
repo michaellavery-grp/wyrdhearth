@@ -56,7 +56,8 @@ sub run ($g, $foes, %o) {
     draw($g, $bt, $tgt, $seen);
     my ($R, $C) = $ui->size;
     my $end = $bt->over;
-    $ui->put($R - 1, 1, sprintf('%-*s', $C - 3, { won => 'Victory!', dead => 'You fall.', fled => 'You got away.' }->{$end} . '  Press Enter.'), $end eq 'dead' ? 'red' : 'yellow', 1);
+    if ($end eq 'won') { $bt->{tell} = 1; return $bt }    # the spoils are shown next, over this screen
+    $ui->put($R - 1, 1, sprintf('%-*s', $C - 3, { dead => 'You fall.', fled => 'You got away.' }->{$end} . '  Press Enter.'), $end eq 'dead' ? 'red' : 'yellow', 1);
     $ui->flush;
     my $k = '';
     $k = $ui->key until $k =~ /^(?:ENTER|ESC| )$/;

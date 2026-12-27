@@ -10,7 +10,7 @@ use Exporter 'import';
 use Wyrdhearth::Data;
 use Wyrdhearth::Rules;
 our @EXPORT = qw($W $H new_world tile biome_at danger_at site_at add_site reveal_around known_at bfs_path
-    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift site_word);
+    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift site_word nearest_regions);
 our ($W, $H) = (110, 60);
 
 my %CODE = (sea => '~', road => '=', meadow => '"', forest => 'T', hills => 'n', mire => ';', desert => '.',
@@ -170,6 +170,29 @@ sub bfs_path ($sx, $sy, $goal, $open, $w, $h) {
         }
     }
     return undef;
+}
+# The nearest open ground of every biome: { biome => { x, y, steps, lv } }. Ground no more
+# than one level above $me is preferred; harder ground is given only where there is no other.
+sub nearest_regions ($w, $sx, $sy, $me) {
+    my (%safe, %any);
+    my %seen = ("$sx,$sy" => 1);
+    my @q = ([$sx, $sy, 0]);
+    for (my $i = 0; $i < @q; $i++) {
+        my ($x, $y, $n) = @{ $q[$i] };
+        my $b = biome_at($w, $x, $y);
+        if (!$safe{$b} && !$w->{at}{"$x,$y"}) {
+            my $r = { x => $x, y => $y, steps => $n, lv => danger_at($w, $x, $y) };
+            $any{$b} //= $r;
+            $safe{$b} = $r if $r->{lv} <= $me + 1;
+        }
+        for (@DIR) {
+            my ($a, $c) = ($x + $_->[0], $y + $_->[1]);
+            next if $seen{"$a,$c"}++ || tile($w, $a, $c) eq '~';
+            my $s = site_at($w, $a, $c);
+            push @q, [$a, $c, $n + 1] unless $s && !$s->{done};
+        }
+    }
+    return { %any, %safe };
 }
 sub add_site ($w, %s) {
     push @{ $w->{sites} }, \%s;

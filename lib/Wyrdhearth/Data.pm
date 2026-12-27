@@ -7,7 +7,7 @@ use Exporter 'import';
 our @EXPORT = qw(@ATTR %ATTR_NAME %RACE @RACES %CLASS @CLASSES %CALLING %STYLE @RANKS
     %BIOME @BIOMES %MONSTER %WARDEN %FAMILY @PREFIX %ART @RARITY %WEAPON %REACH @WT %SLOT_NAME @SLOTS
     %ARMOUR_BASE %AFFIX %WORTH @UNIQUE %RELIC %GARB %CONSUM @EVENTS %HOLD @HOLDS %ROOM @ROOMS
-    %DTHEME @EXPED %STATUS %PET %PET_FROM %PET_ART @PET_NAME @PET_LOOK @BOND);
+    %HAUL %DTHEME @EXPED %STATUS %PET %PET_FROM %PET_ART @PET_NAME @PET_LOOK @BOND);
 
 our @ATTR = qw(mig agi vig wit spi pre);
 our %ATTR_NAME = (mig => 'Might', agi => 'Agility', vig => 'Vigour',
@@ -249,6 +249,29 @@ our %MONSTER = (
         ['ash wyrm', 1.6, 1.2, 'dragon', ['engulfs', 'fire', 1.5]], ['slag priest', .9, 1.1, 'fiend', ['damns', 'shadow', 1.1, ['weak', 60, 3]]]],
     blight => [['unlit one', 1.1, 1.2, 'undead', ['darkens', 'shadow', 1.2, ['weak', 60, 3]]], ['hollow angel', 1.3, 1.3, 'spirit', ['unmakes', 'arcane', 1.4]], ['night-eater', 1.5, 1.2, 'fiend'],
         ['thing with your face', 1, 1.4, 'fiend', ['screams at', 'shadow', .8, ['stun', 45, 1]]], ['candle-snuffer', .9, 1.3, 'folk']],
+);
+# What each family leaves behind, rolled once for every foe at its own level.
+# gold: coins, against an average foe. gear: % chance of an item, from these slots.
+# shiny: % chance of a small valuable, paid as gold. brew: % chance of a draught from the list.
+our %HAUL = (
+    folk      => { gold => 1.5, gear => 18, slots => [qw(weapon weapon off head body hands feet)], shiny => 8, brew => 10, brews => [qw(heal heal bomb camp)],
+        things => ['a purse of clipped coins', 'a pair of loaded dice', 'a gold tooth', 'somebody else\'s wedding ring'] },
+    undead    => { gold => 1.1, gear => 14, slots => [qw(weapon off head body ring neck)], shiny => 14, brew => 5, brews => [qw(salve heal)],
+        things => ['the coins from its eyes', 'a tarnished grave-brooch', 'a silver coffin nail', 'a burial comb'] },
+    fiend     => { gold => 1, gear => 13, slots => [qw(ring neck weapon cloak)], shiny => 14, brew => 9, brews => [qw(bomb focus)],
+        things => ['a horn tipped with brass', 'a signed contract, void', 'a small hot coin', 'a black glass bead'] },
+    construct => { gold => .7, gear => 13, slots => [qw(hands feet off weapon ring)], shiny => 26, brew => 3, brews => [qw(bomb)],
+        things => ['a copper cog', 'a garnet eye', 'a rivet of true silver', 'a length of gold wire'] },
+    dragon    => { gold => 1.5, gear => 18, slots => [qw(ring neck weapon body off)], shiny => 32, brew => 5, brews => [qw(heal focus)],
+        things => ['a handful of bright scales', 'a half-melted goblet', 'a swallowed crown, dented', 'a warm ruby chip'] },
+    spirit    => { gold => .4, gear => 12, slots => [qw(ring neck cloak)], shiny => 28, brew => 16, brews => [qw(focus focus salve)],
+        things => ['a locket with no picture', 'a tear, set hard', 'a thread of moonlight', 'a bell that rings late'] },
+    beast     => { gold => .3, gear => 9, slots => [qw(ring ring neck cloak)], shiny => 34, brew => 5, brews => [qw(heal)],
+        things => ['a fine pelt', 'a swallowed signet', 'a bright collar buckle', 'a pair of good tusks'] },
+    insect    => { gold => .3, gear => 9, slots => [qw(ring neck)], shiny => 34, brew => 8, brews => [qw(salve heal)],
+        things => ['an iridescent wing-case', 'a silk-wrapped trinket', 'a bead of amber', 'a stinger like a needle'] },
+    plant     => { gold => .3, gear => 8, slots => [qw(ring neck)], shiny => 24, brew => 26, brews => [qw(heal heal salve focus)],
+        things => ['a ring grown into a root', 'a seed like a pearl', 'a knot of heartwood', 'a lump of gold resin'] },
 );
 our @PREFIX = (['', 1, 1], ['', 1, 1], ['', 1, 1], ['', 1, 1], ['', 1, 1], ['young ', .8, .9], ['scarred ', 1.2, 1], ['frenzied ', .9, 1.25],
     ['armoured ', 1.35, .95], ['starving ', .75, 1.15]);

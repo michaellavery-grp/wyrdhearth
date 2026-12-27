@@ -16,7 +16,7 @@ our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
-    make_unique temper_cost temper_max calling calling_cap ret_rank ret_unit join_retinue wages add_con rnd_name
+    make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
     check hold_defence hold_income hold_cost hold_name raid_strength room_cost expedition_result
     kindred is_upgrade item_score item_gain item_mark reach opens_far far_skills mending random_unique shop_stock score plural);
 
@@ -331,6 +331,14 @@ sub join_retinue ($h, $n = 1) {    # returns how many could be taken on
     return $take;
 }
 sub garrison ($h) { my $k = $h->{hold} or return 0; ($k->{garrison} || 0) + ($k->{exp} ? $k->{exp}{n} : 0) }
+# Everyone who follows you: with you, guarding the hold, and out on (or back from) an expedition.
+sub muster ($h) {
+    my $k = $h->{hold} || {};
+    my $e = $k->{exp};
+    my %m = (with => $h->{ret}{n}, home => $k->{garrison} || 0, out => $e && !$e->{ready} ? $e->{n} : 0, back => $e && $e->{ready} ? $e->{n} : 0, cap => calling_cap($h));
+    $m{all} = $m{with} + $m{home} + $m{out} + $m{back};
+    return \%m;
+}
 # Hired swords want paying. Pilgrims, cultists and the dead do not.
 sub wages ($h) { $h->{ret} && $CLASS{ $h->{cls} }{join} eq 'hire' ? ceil(($h->{ret}{n} + garrison($h)) * (1 + $h->{lvl} / 8)) : 0 }
 

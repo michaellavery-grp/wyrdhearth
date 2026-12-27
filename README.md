@@ -70,6 +70,14 @@ steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage
 the farther you walk from home. The panel shows how dangerous. Type a word as the world seed to
 share a world with a friend.
 
+**Tasks** come from notice boards in towns. `g` lists them first and takes you there; for a cull it
+finds the nearest patch of the right country, and choosing it again hunts something down. The map
+names every region and marks your tasks with `!`.
+
+**Loot** depends on what you beat and how dangerous the land is. People carry coins, weapons and
+armour. Beasts and insects have swallowed rings and shiny things. The dead are buried with their
+grave goods, plants yield draughts, spirits leave focus, and dragons are worth the trouble.
+
 **Packs.** Underground a small letter is a lone foe and a CAPITAL is a pack. The panel lists who is
 in sight, how many there are, and how the fight looks, from easy to DEADLY.
 
@@ -164,7 +172,7 @@ experienced ones run less.
 | | |
 |---|---|
 | arrows, `hjkl`, `yubn` | move |
-| `g` `m` `r` `B` | travel to a known place, world map, rest, build a hold |
+| `g` `m` `r` `B` | travel to a task or known place, world map, rest, build a hold |
 | `i` `C` `p` `f` `e` `t` | pack, character, use a draught, followers, companion, tasks |
 | `x` `>` `<` `.` | dungeons: explore, to the stairs down, to the way out, wait |
 | `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere |

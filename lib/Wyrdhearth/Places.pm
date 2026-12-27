@@ -256,6 +256,7 @@ sub _offers ($g, $s, $id) {
 }
 sub task_done ($g, $q) { $q->{k} eq 'slay' ? $q->{got} >= $q->{need} : $q->{k} eq 'clear' ? $g->{S}{w}{sites}[ $q->{site} ]{done} : 0 }
 sub task_line ($g, $q) { ($g->task_done($q) ? '* ' : '- ') . $q->{t} . ($q->{k} eq 'slay' ? " $q->{got}/$q->{need}" : '') }
+sub task_short ($g, $q) { $q->{k} eq 'slay' ? "Cull $q->{got}/$q->{need} $BIOME{ $q->{biome} }{n}" : $q->{t} }
 sub _reward ($g, $q) {
     my $h = $g->h;
     $q->{paid} = 1;
@@ -274,8 +275,9 @@ sub tasks ($g) {
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     my $e = keys %{ $h->{embers} };
     my @w = map { my $s = $_; my $w = $WARDEN{ $s->{warden} }; { t => sprintf('%s %s', $s->{done} ? '*' : '&', $s->{known} ? $w->{n} : 'A Warden you have not found'), c => $s->{done} ? 'lime' : 'red', off => 1, d => $s->{known} ? [[$w->{n}, 'red'], $w->{d}, "$s->{n}, level $s->{lv}", $s->{done} ? 'Defeated. ' . $w->{boon}[1] . ' taken.' : ()] : ['Search the far country. Rumours help.'] } } grep { $_->{t} eq 'W' } @{ $S->{w}{sites} };
-    my ($i, $k) = $ui->menu(title => "Tasks   Embers $e/6", nonum => 1, keys => 'd', help => 'd gives up a task. Esc goes back', items => [(map { { t => $g->task_line($_), c => $g->task_done($_) ? 'lime' : 'white', d => [[$_->{t}, 'yellow'], $_->{d}, $g->task_done($_) ? ['Done! Visit any notice board.', 'lime'] : (), "Reward: $_->{gold} gold"] } } @{ $S->{quests} }), @w]);
-    splice @{ $S->{quests} }, $i, 1 if defined $i && $k eq 'd' && $i < @{ $S->{quests} } && $ui->confirm('Give up', 'Tear up this notice?');
+    my ($i, $k) = $ui->menu(title => "Tasks   Embers $e/6", nonum => 1, keys => 'd', help => 'Enter goes there, d gives up a task', items => [(map { { t => $g->task_line($_), c => $g->task_done($_) ? 'lime' : 'white', d => [[$_->{t}, 'yellow'], $_->{d}, $g->task_done($_) ? ['Done! Visit any notice board.', 'lime'] : (), "Reward: $_->{gold} gold"] } } @{ $S->{quests} }), @w]);
+    return unless defined $i && $i < @{ $S->{quests} };
+    if ($k eq 'd') { splice @{ $S->{quests} }, $i, 1 if $ui->confirm('Give up', 'Tear up this notice?') } else { $g->go_task($S->{quests}[$i]) }
 }
 
 # ================================================================ small places

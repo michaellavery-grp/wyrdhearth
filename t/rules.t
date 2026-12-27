@@ -133,4 +133,98 @@ subtest 'fights end and settle' => sub {
     $go->('DOWN', 'DOWN', 'ENTER'); is(@{ $h->{hold}{stash} } . @{ $h->{pack} }, '10', 'gear in');
     $go->('DOWN', 'DOWN', 'ENTER'); is(@{ $h->{hold}{stash} } . @{ $h->{pack} }, '01', 'and out');
 }
+{    # travel list, tasks and hunting
+    require Wyrdhearth::World; Wyrdhearth::World->import(qw(new_world nearest_regions nearest_town));
+    my $fought = 0;
+    no warnings 'redefine';
+    local *Wyrdhearth::Fight::run = sub { my ($g, $foes) = @_; $fought++; $_->{hp} = 0 for @$foes; return Wyrdhearth::Battle->new($g->h, $foes) };
+    local *Wyrdhearth::Game::encounter = sub { };
+    for my $seed (1 .. 4) {
+        my $w = Wyrdhearth::World::new_world($seed);
+        my $h = new_hero(name => 'Q', race => 'orc', cls => 'warrior', attr => { map { $_ => 14 } @ATTR });
+        $h->{lvl} = 12;
+        my ($rows, @k);
+        my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { @k ? shift @k : 'ESC' });
+        my $S = { h => $h, w => $w, x => $w->{start}[0], y => $w->{start}[1], day => 1, hour => 8, log => [], quests => [], shop => {}, board => {}, home => 1, calm => 0, ms => { map { $_ => 1 } 1 .. 20 }, dun => undef };
+        my $g = bless { S => $S, ui => $ui, pause => 0, save => bless({}, 'NoSave') }, 'Wyrdhearth::Game';
+        *NoSave::save = sub { };
+        $_->{known} = 1 for @{ $w->{sites} };
+        $w->{seen} = [map { '1' x length } @{ $w->{map} }];
+        my $menu = Wyrdhearth::UI->can('menu');
+        local *Wyrdhearth::UI::menu = sub { my ($s, %o) = @_; $rows = $o{items} if $o{title} =~ /^Travel/; $menu->($s, %o) };
+        $g->travel;
+        my @t = map { $_->{t} } @$rows;
+        is(scalar(grep { /^O/ } @t), (grep { $_->{t} eq 'T' } @{ $w->{sites} }) - 1, 'every other town is listed');
+        ok(!(grep { my ($c, $n) = /^([>?+]).* (\d+) steps/; $c && $n > { '>' => 10, '?' => 5, '+' => 15 }->{$c} } @t), 'nothing small is listed from afar');
+        like($t[-1], qr/Everywhere else/, 'the rest is one step away');
+        @k = (('UP'), 'ENTER', 'ESC'); $g->travel;
+        is(scalar @$rows, (grep { !($_->{x} == $S->{x} && $_->{y} == $S->{y}) } @{ $w->{sites} }) + 0, 'and lists everything');
+        my $r = Wyrdhearth::World::nearest_regions($w, $S->{x}, $S->{y}, 12);
+        for my $b (grep { $r->{$_} && !/road/ } @BIOMES) {
+            my $q = { k => 'slay', biome => $b, need => 4, got => 0, lv => 3, gold => 1, xp => 0, t => "Cull 4 foes: $BIOME{$b}{n}" };
+            $S->{quests} = [$q]; $S->{x} = $w->{start}[0]; $S->{y} = $w->{start}[1]; $h->{hp} = derive($h)->{hp};
+            my $n = 0;
+            until ($g->task_done($q) || ++$n > 12) { @k = ('ENTER', '1'); $h->{lvl} = 12; $h->{xp} = 0; $g->travel; @k = () }
+            ok($g->task_done($q), "world $seed: $b culled in $n choices");
+            @k = (); is($g->task_aim($q)->{n}, Wyrdhearth::World::nearest_town($w, @$S{qw(x y)})->{n}, 'then to a notice board');
+        }
+        $S->{quests} = [map { { k => 'slay', biome => $_, need => 6, got => 1, lv => 3, gold => 1, xp => 0, t => "Cull 6 foes: $BIOME{$_}{n}" } } qw(blight mountain hills)];
+        $S->{x} = $w->{start}[0]; $S->{y} = $w->{start}[1];
+        for my $size ([24, 80], [30, 100], [50, 180]) {
+            @$ui{qw(r c)} = @$size; $ui->clear; $ui->{over} = {};
+            $g->world_map;
+            my $t = $ui->text;
+            is(scalar(grep { index($t, $BIOME{$_}{n}) < 0 } @BIOMES), 0, "the map names every region at @$size");
+            ok(!%{ $ui->{over} }, 'and stays on the screen');
+        }
+    }
+}
+{    # what each family leaves behind
+    my $h = new_hero(name => 'L', race => 'human', cls => 'warrior', attr => { map { $_ => 12 } @ATTR });
+    my %fam = map { $_->[3] => 1 } map { @$_ } values(%MONSTER), [map { ['', 1, 1, $_->{fam}] } values %WARDEN];
+    is_deeply([sort keys %HAUL], [sort keys %FAMILY], 'every family has a table');
+    is(scalar(grep { !$HAUL{$_} } keys %fam), 0, 'and every monster a family');
+    my %slot;
+    for my $fam (sort keys %HAUL) {
+        my ($items, $bad) = (0, 0);
+        for my $lv (1, 9, 20) { for (1 .. 300) {
+            my $r = Wyrdhearth::Battle::haul($h, [Wyrdhearth::Battle::make_foe(['x', 1, 1, $fam], $lv, plain => 1)]);
+            for my $it (@{ $r->{items} }) { $items++; $slot{$fam}{ $it->{slot} }++; $bad++ unless grep { $_ eq $it->{slot} } @{ $HAUL{$fam}{slots} } }
+            $bad++ for grep { !$CONSUM{$_} } @{ $r->{brews} };
+            $bad++ for grep { !length $_->[0] || $_->[1] < 1 || $_->[1] > 70 } @{ $r->{shiny} };
+        } }
+        ok($items && !$bad, "$fam: $items items, all from its table");
+    }
+    ok($slot{folk}{weapon} && !$slot{beast}{weapon}, 'people carry weapons, beasts do not');
+    ok($slot{beast}{ring} && !$slot{folk}{ring}, 'beasts swallow rings');
+}
+{    # where the followers are
+    my $h = new_hero(name => 'M', race => 'orc', cls => 'warrior', attr => { map { $_ => 12 } @ATTR });
+    $h->{lvl} = 17; $h->{ret} = { n => 6, xp => 86 };
+    is(muster($h)->{all}, 6, 'no hold: all of them are with you');
+    $h->{hold} = { type => 'castle', name => 'Home', rooms => { hall => 1 }, garrison => 5, stash => [], coffer => 0, raids => 0, exp => { i => 1, n => 4, back => 68 } };
+    my $m = muster($h);
+    is_deeply([@$m{qw(with home out back all)}], [6, 5, 4, 0, 15]);
+    $h->{hold}{exp}{ready} = 1;
+    is_deeply([@{ muster($h) }{qw(out back all)}], [0, 4, 15], 'back, but not yet greeted');
+    my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { 'ESC' });
+    (bless { S => { h => $h }, ui => $ui }, 'Wyrdhearth::Game')->followers;
+    like($ui->text, qr/$_/) for '15 reavers of a possible', '6 with you', '5 on guard at Home', '4 back from an expedition, waiting at Home';
+}
+{    # what finds you matches the land level on the panel, however strong you are
+    my $h = new_hero(name => 'M', race => 'dwarf', cls => 'paladin', attr => { map { $_ => 12 } @ATTR });
+    my $g = bless { S => { h => $h, x => 0, y => 0, w => { lvl => [''] } } }, 'Wyrdhearth::Game';
+    my $range = sub { my ($land, $me, $journey) = @_;
+        $g->{S}{w}{lvl}[0] = chr(64 + $land); $h->{lvl} = $me;
+        local $g->{journey} = $journey;
+        my @l = sort { $a <=> $b } map { map { $_->{lv} } @{ $g->foes('road') } } 1 .. 300;
+        return @l[0, -1];
+    };
+    for my $j (0, 1) {
+        my ($lo, $hi) = $range->(7, 20, $j);
+        ok($lo >= 5 && $hi <= 8, "level 7 land at level 20, journey $j: foes $lo to $hi");
+    }
+    cmp_ok(($range->(15, 5, 1))[1], '<=', 6, 'a journey still avoids what is far too strong');
+    cmp_ok(($range->(15, 5, 0))[1], '>=', 14, 'on foot the land is as hard as it says');
+}
 done_testing;

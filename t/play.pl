@@ -63,7 +63,7 @@ if (!$only || $only eq 'places') {
         cmp_ok($h->{ret}{n}, '>=', 0, 'follower count is sane'); cmp_ok($h->{hold}{garrison}, '>=', 0);
     }
     my $g = game(30, 100, tempdir(CLEANUP => 1)); hero($g, 'elf', 'mage', 15, 0); $g->{S}{y}++ while site_at($g->{S}{w}, @{ $g->{S} }{qw(x y)});
-    ok(drive($g, sub { until ($g->h->{hold}) { $g->build_hold; $g->{S}{x}-- if tile($g->{S}{w}, $g->{S}{x} - 1, $g->{S}{y}) ne '~' && biome_at($g->{S}{w}, $g->{S}{x}, $g->{S}{y}) eq 'road' } }), 'building a hold'); ok($g->h->{hold}, 'it stands');
+    ok(drive($g, sub { until ($g->h->{hold}) { $g->build_hold; $g->{S}{x}-- if tile($g->{S}{w}, $g->{S}{x} - 1, $g->{S}{y}) ne '~' && (site_at($g->{S}{w}, $g->{S}{x}, $g->{S}{y}) || biome_at($g->{S}{w}, $g->{S}{x}, $g->{S}{y}) eq 'road') } }), 'building a hold'); ok($g->h->{hold}, 'it stands');
 }
 if (!$only || $only eq 'far') {    # a long bare corridor with one foe in it
     srand 15;
