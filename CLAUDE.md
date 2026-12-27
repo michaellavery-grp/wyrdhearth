@@ -38,5 +38,8 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
   In the wild there are no foes on the map, so `open => 1` lets ranged heroes start a fight early.
 - Companions: `%PET` in Data.pm, `pet_*` in Rules.pm, `_pet` in Battle.pm, `companion` in Places.pm.
   Use `pet_up($h)` to ask whether one is present and able. Hardcore pets die; others are `down` until rest.
+- Followers: `{ret}{n}` are fit to fight, optional `{ret}{hurt}` are wounded and sit out. Use `band_size` for
+  caps and pay, `muster` for display, `party_rest` for any full rest. Field healing is `_whom` and `_mend`
+  in Places.pm; classes marked `healer` can use skills on others.
 - After changing any number in fights or loot, run both tools and look at the curve.
 - `item_score` decides every `^`/`=` mark, `E` and sell-all. A new bonus, or a change to how one works in `Battle.pm`, needs a matching term there; check with `tools/worth.pl`. Prices (`item_value`) use `%WORTH` and do not know the hero.

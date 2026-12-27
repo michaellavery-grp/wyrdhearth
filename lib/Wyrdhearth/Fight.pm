@@ -41,7 +41,7 @@ sub run ($g, $foes, %o) {
             if ($a && !($did = $bt->act('skill', ab => $a, target => $foes->[$tgt]))) { $bt->say("You need $a->[2] focus for $a->[1].") }
         }
         elsif ($k eq 'i') {
-            my @k = grep { ($h->{con}{$_} || 0) > 0 && $CONSUM{$_}[1] !~ /camp|recall/ } sort keys %CONSUM;
+            my @k = grep { ($h->{con}{$_} || 0) > 0 && $CONSUM{$_}[1] !~ /camp|recall|mend/ } sort keys %CONSUM;
             if (!@k) { $bt->say('You have nothing that would help.') }
             else {
                 my ($i) = $ui->menu(title => 'Use', items => [map { { t => sprintf('%-18s x%d', $CONSUM{$_}[0], $h->{con}{$_}), d => [[$CONSUM{$_}[0], 'yellow'], $CONSUM{$_}[5]] } } @k]);

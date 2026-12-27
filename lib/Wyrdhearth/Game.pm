@@ -93,14 +93,15 @@ sub help ($g) {
         $BLURB, '',
         ['THE GOAL', 'yellow'], 'Grow strong, defeat the six Wardens in their lairs (&), take the Ember each one guards, then walk into the First Hearth and end the Unlit King.', '',
         ['MOVING', 'yellow'], 'Arrows or h j k l, and y u b n for diagonals. Walk onto a town (O), dungeon (>), wayshrine (+) or curiosity (?) to enter it.',
-        'g  travel to a known place    m  world map', 'i  pack and gear              C  character', 'p  use a draught or kit       f  followers and orders', 'r  rest (camp kit helps)      t  tasks',
+        'g  travel to a known place    m  world map', 'i  pack and gear              C  character', 'p  draughts and bandages      f  followers and orders', 'r  rest (camp kit helps)      t  tasks',
         'c  cast a healing skill       e  your companion', '?  this help', 'B  build a hold (level 15)', 'S  save                       Q  save and quit', '',
         ['TASKS', 'yellow'], 'Notice boards in towns offer work. g lists your tasks first and takes you to each one; so does Enter in the task list (t). To cull foes, go to their region and choose the task again to hunt. The map (m) names every region and marks tasks with !.', '',
         ['DANGER', 'yellow'], 'The panel shows the level of the land you stand in. Two or more above your own is a bad idea. Nights are worse. Roads are safer. Foes match the level shown, give or take one, so easy land stays easy. Travelling with g keeps to safer paths: nothing much above your own level finds you there.', '',
         ['FIGHTING', 'yellow'], 'a attack, 1-6 or c for skills, d defend (halves blows, gathers focus), i items, o follower orders, f flee. Left and right choose a target. Every kind of foe has a weakness: the dead hate holy fire, beasts fear flame.', '',
         ['SHOOTING AND CASTING', 'yellow'], 'Underground you can strike from afar. a then a direction shoots a bow, looses a bolt from a staff or wand, or throws a dagger (short range). c casts a spell or skill, then asks for a direction. Enter instead of a direction picks the nearest foe. A sleeping target takes more harm; a wounded one comes running. In the open, archers and casters often strike before every foe has reached them.', '',
         ['DUNGEONS', 'yellow'], 'A small letter is a lone foe; a CAPITAL is a pack. The panel lists who is in sight, how many, and how the fight looks: easy, fair, risky, hard or DEADLY. x explores by itself, and goes to meet anything awake; . waits. > walks to the stairs once seen. $ is a chest, ~ a fountain, B the hoard, guarded by the master (&). < leads back out.', '',
-        ['COMPANIONS', 'yellow'], 'From level 3 a ranger can tame a wild animal and a mage can call a familiar: press e. Anyone else can buy a dog, cat or hawk in towns or from traders. Each kind has its own talent, and grows with you. Knocked out, it needs a rest. In a hardcore chronicle it can die.', '',
+        ['COMPANIONS', 'yellow'], 'From level 3 a ranger can tame a wild animal and a mage can call a familiar: press e. Anyone else can buy a dog, cat or hawk in towns or from traders. Each kind has its own talent, and grows with you. Knocked out, it stays out of fights until healed. In a hardcore chronicle it can die.', '',
+        ['HEALING OTHERS', 'yellow'], 'Most followers who fall are only wounded. They stay with you but sit out fights until healed. A night of rest heals everyone. In the wild or underground, press p: a bandage kit helps a companion or two followers, and a draught can be given to either. Paladins, clerics and shamans can also heal others with c.', '',
         ['GROWING', 'yellow'], 'Each level raises one attribute of your choice. At 8 you receive magic garb. At 9 you are called: a captain gets guards, a prophet gets cultists, a necromancer gets the necromancer\'s usual. At 10 your relic weapon finds you. At 15 press B in the wild to raise a hold of your own.', '',
         ['DYING', 'yellow'], 'In an ordinary chronicle you wake in town, poorer. In a HARDCORE chronicle you die, the save is erased, and your name is carved in the Hall of the Fallen.'], w => 74);
 }
@@ -320,9 +321,11 @@ sub panel ($g, $x, $R, @place) {
         my $u = muster($h);
         $line->(plural($u->{with}, $o, $m) . " ($u->{all}/$u->{cap})", 'orange');
         my @far = (($u->{home} ? "$u->{home} home" : ()), ($u->{out} ? "$u->{out} away" : ()), ($u->{back} ? "$u->{back} returned" : ()));
-        $line->('  ' . join(', ', @far), $u->{back} ? 'yellow' : 'orange') if @far;
+        my $hurt = "$u->{hurt} wounded";
+        if ($u->{hurt} && length(join ', ', $hurt, @far) <= 24) { unshift @far, $hurt } elsif ($u->{hurt}) { $line->("  $hurt", 'red') }
+        $line->('  ' . join(', ', @far), $far[0] eq $hurt ? 'red' : $u->{back} ? 'yellow' : 'orange') if @far;
     }
-    if (my $p = $h->{pet}) { $line->("$p->{n}: " . ($p->{down} ? 'hurt, needs rest' : $p->{stay} ? 'staying back' : "$PET{$p->{k}}{n} $p->{hp}/" . pet_max($h)), $p->{down} ? 'red' : 'tan') }
+    if (my $p = $h->{pet}) { $line->("$p->{n}: " . ($p->{down} ? 'down, needs care' : $p->{stay} ? 'staying back' : "$PET{$p->{k}}{n} $p->{hp}/" . pet_max($h)), $p->{down} ? 'red' : 'tan') }
     my $e = keys %{ $h->{embers} };
     $line->("Embers $e/6  " . '*' x $e, 'red') if $e || $h->{lvl} >= 8;
     $line->('HARDCORE', 'red', 1) if $h->{hard};
@@ -371,7 +374,8 @@ sub pass ($g, $hours, $heal = .025) {
     my $d = derive($h);
     $h->{hp} = min($d->{hp}, $h->{hp} + ceil($d->{hp} * $heal * $hours + $d->{regen} * .3 * $hours));
     $h->{fp} = min($d->{fp}, $h->{fp} + ceil($d->{fp} * $heal * 2 * $hours));
-    if (my $p = $h->{pet}) { $p->{hp} = min(pet_max($h), $p->{hp} + ceil(pet_max($h) * $heal * $hours)) unless $p->{down}; pet_rest($h) if $hours >= 6 }
+    if (my $p = $h->{pet}) { $p->{hp} = min(pet_max($h), $p->{hp} + ceil(pet_max($h) * $heal * $hours)) unless $p->{down}; }
+    party_rest($h) if $hours >= 6;
     $S->{hour} += $hours;
     while ($S->{hour} >= 24) { $S->{hour} -= 24; $S->{day}++; $g->daily }
 }
@@ -382,7 +386,7 @@ sub daily ($g) {
         my (undef, $one, $many) = calling($h);
         if ((my $w = wages($h)) > 0) {
             if ($h->{gold} >= $w) { $h->{gold} -= $w; $g->log("You pay your $many $w gold.", 'grey') if $S->{day} % 5 == 0 }
-            elsif ($h->{ret}{n} > 0) { $h->{gold} = 0; $h->{ret}{n}--; $g->log("There is no pay. One $one leaves in the night.", 'red') }
+            elsif (band_size($h) > 0) { $h->{gold} = 0; $h->{ret}{ $h->{ret}{n} > 0 ? 'n' : 'hurt' }--; $g->log("There is no pay. One $one leaves in the night.", 'red') }
         }
         if ($CLASS{ $h->{cls} }{join} eq 'drift' && chance(30 + 5 * mod(derive($h)->{pre})) && join_retinue($h)) { $g->log("A new $one has found you.", 'orange') }
     }
@@ -558,7 +562,7 @@ sub encounter ($g, $biome) {
     }
     if ($r eq 'find') {
         my $gold = int((6 + 4 * danger_at($S->{w}, @$S{qw(x y)})) * (.6 + rand) * (1 + derive($h)->{gold} / 100));
-        if (chance(45)) { my $c = weighted({ heal1 => 4, camp => 3, focus => 2, salve => 1, bomb => 2 }); add_con($h, $c); return $g->log(pick('In an abandoned pack: ', 'Under a milestone: ', 'Hanging from a branch: ') . "$CONSUM{$c}[0].", 'lime') }
+        if (chance(45)) { my $c = weighted({ heal1 => 4, camp => 3, focus => 2, salve => 1, bomb => 2, (has_party($h) ? (band => 2) : ()) }); add_con($h, $c); return $g->log(pick('In an abandoned pack: ', 'Under a milestone: ', 'Hanging from a branch: ') . "$CONSUM{$c}[0].", 'lime') }
         $h->{gold} += $gold;
         return $g->log(pick('A dead courier has no more use for ', 'A magpie\'s nest holds ', 'Beneath a loose stone: ') . "$gold gold.", 'yellow');
     }
@@ -692,8 +696,9 @@ sub _spoils ($g, $bt, $foes) {    # settle a finished fight
     my $end = $bt->over;
     my (undef, $one, $many) = calling($h);
     $g->log(plural($r->{lost}, $one, $many) . ' fell.', 'red') if $r->{lost};
+    $g->log(plural($r->{hurt}, $one, $many) . ' wounded.', 'orange') if $r->{hurt};
     if ($r->{petlost}) { $g->log("$r->{petlost} is dead.", 'red'); $g->ui->say('Goodbye', "$r->{petlost} does not get up. You carry the small weight of it to somewhere quiet, and take longer over the stones than you need to.") if $end ne 'dead' }
-    $g->log("$r->{petdown} is badly hurt and needs a proper rest.", 'red') if $r->{petdown};
+    $g->log("$r->{petdown} is down, and needs a bandage, a draught or a night of rest.", 'red') if $r->{petdown};
     die { dead => 'slain by ' . ($bt->{killer} || 'misfortune') } if $end eq 'dead';
     if ($end eq 'fled') { $g->log('You escape.', 'grey'); return 'fled' }
     my $n = @$foes;
@@ -705,6 +710,7 @@ sub _spoils ($g, $bt, $foes) {    # settle a finished fight
     my @l = (["+$r->{xp} experience", 'white'], ["+$r->{gold} gold", 'yellow']);
     push @l, [plural($r->{raised}, $one, $many) . ' rise to serve', 'orange'] if $r->{raised};
     push @l, [plural($r->{lost}, $one, $many) . ' fell', 'red'] if $r->{lost};
+    push @l, [plural($r->{hurt}, $one, $many) . ' wounded', 'orange'] if $r->{hurt};
     for (@{ $got->{shiny} }) { $h->{gold} += $_->[1]; push @l, [ucfirst "$_->[0], worth $_->[1] gold", 'yellow']; $g->log("Found: $_->[0], worth $_->[1] gold.", 'yellow') }
     for (@{ $got->{brews} }) { add_con($h, $_); push @l, [$CONSUM{$_}[0], 'lime']; $g->log("Found: $CONSUM{$_}[0].", 'lime') }
     push @l, [item_name($_) . (is_upgrade($h, $_) ? ' (better than yours)' : ''), $RARITY[ $_->{r} ][1]] for @{ $got->{items} };
@@ -840,8 +846,16 @@ sub use_item ($g) {
         $S->{calm} = 3;
         return $g->log('The shard flares. You smell home, and then you are there.', 'ice');
     }
+    if ($what =~ /heal|mend/) {
+        my $kit = $what eq 'mend';
+        my $who = $g->_whom($n, self => !$kit, party => 1, ask => !$kit) or return;
+        add_con($h, $k[$i], -1);
+        $g->_mend($who, $n, $p, $kit ? 2 : 1);
+        $g->_others_move if $kit && $S->{dun};    # bandaging takes a moment
+        return;
+    }
     add_con($h, $k[$i], -1);
-    if ($what eq 'heal') { $h->{hp} = min($d->{hp}, int($h->{hp} + $d->{hp} * $p)) } else { $h->{fp} = min($d->{fp}, int($h->{fp} + $d->{fp} * $p)) }
+    $h->{fp} = min($d->{fp}, int($h->{fp} + $d->{fp} * $p));
     $g->log("You use the $n.", 'lime');
 }
 sub orders ($g) {
@@ -859,7 +873,8 @@ sub followers ($g) {
     my $u = muster($h);
     my $k = $h->{hold};
     my $e = $k && $k->{exp};
-    my @where = ("You lead $u->{all} $many of a possible $u->{cap}:", sprintf('%4d with you', $u->{with}));
+    my @where = ("You lead $u->{all} $many of a possible $u->{cap}:", sprintf('%4d with you%s', $u->{with}, $u->{hurt} ? ', fit to fight' : ''));
+    push @where, sprintf('%4d wounded: out of fights until healed', $u->{hurt}) if $u->{hurt};
     push @where, sprintf('%4d on guard at %s', $u->{home}, $k->{name}) if $k;
     push @where, sprintf('%4d away until day %d: %s', $u->{out}, $e->{back}, lcfirst $EXPED[ $e->{i} ][0]) if $u->{out};
     push @where, sprintf('%4d back from an expedition, waiting at %s', $u->{back}, $k->{name}) if $u->{back};

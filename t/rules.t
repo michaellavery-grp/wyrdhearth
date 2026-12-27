@@ -1,4 +1,4 @@
-use strict; use warnings; use Test::More; use FindBin; use lib "$FindBin::Bin/../lib";
+use strict; use warnings; use Test::More; use FindBin; use lib "$FindBin::Bin/../lib"; use List::Util qw(max);
 use Wyrdhearth::Data; use Wyrdhearth::Rules; use Wyrdhearth::Battle;
 srand 1;
 my %aff = map { $_ => 1 } keys %AFFIX;
@@ -226,5 +226,45 @@ subtest 'fights end and settle' => sub {
     }
     cmp_ok(($range->(15, 5, 1))[1], '<=', 6, 'a journey still avoids what is far too strong');
     cmp_ok(($range->(15, 5, 0))[1], '>=', 14, 'on foot the land is as hard as it says');
+}
+{    # wounded followers, and healing away from a bed
+    my $h = new_hero(name => 'M', race => 'dwarf', cls => 'paladin', attr => { map { $_ => 12 } @ATTR });
+    $h->{lvl} = 20; $h->{ret} = { n => 6, xp => 50 }; $h->{pet} = new_pet($h, 'dog');
+    @$h{qw(hp fp)} = @{ derive($h) }{qw(hp fp)};
+    my ($hurt, $lost) = (0, 0);
+    for (1 .. 400) {
+        $h->{ret} = { n => 6, xp => 50 };
+        my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 1, 1));
+        $b->{al}{n} = 2; my $r = $b->finish;
+        die unless $r->{lost} + $r->{hurt} == 4 && $h->{ret}{n} == 2 && band_size($h) == 6 - $r->{lost};
+        $hurt += $r->{hurt}; $lost += $r->{lost};
+    }
+    cmp_ok(abs($hurt / ($hurt + $lost) - .75), '<', .05, 'about three in four of the fallen are only wounded');
+    my @k;
+    my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { @k ? shift @k : 'ESC' });
+    my $g = bless { S => { h => $h, log => [], hour => 8, day => 2 }, ui => $ui }, 'Wyrdhearth::Game';
+    my $use = sub { my $c = shift; @k = ('ENTER', @_); $h->{con} = { $c => 1 }; $g->use_item; $h->{con}{$c} };
+    $h->{ret} = { n => 1, hurt => 5, xp => 50 };
+    my $w = wages($h); my $cap = calling_cap($h);
+    is(muster($h)->{all}, 6, 'the wounded are still yours');
+    is(join_retinue($h, 99), max(0, $cap - 6), 'and still take up room'); $h->{ret}{n} = 1;
+    is($use->('band'), 0, 'a kit is used'); is_deeply([@{ $h->{ret} }{qw(n hurt)}], [3, 3], 'on two followers');
+    is($w, wages($h), 'pay is the same, wounded or not');
+    $h->{pet}{hp} = 0; $h->{pet}{down} = 1;
+    is($use->('band', 'ESC'), 1, 'Esc keeps the kit');
+    is($use->('band', 'ENTER'), 0); ok(pet_up($h) && $h->{pet}{hp} == int(pet_max($h) / 2), 'a companion is up at half health');
+    is($use->('heal1', 'DOWN', 'ENTER'), 0, 'a draught can be shared'); is($h->{ret}{hurt}, 2, 'with one follower');
+    @k = ('ENTER', 'DOWN', 'ENTER'); my $fp = $h->{fp}; $g->cast;
+    ok($h->{ret}{hurt} == 1 && $h->{fp} < $fp, 'a paladin can heal others');
+    $g->{S}{hour} = 8; $g->pass(8, .1);
+    ok(!$h->{ret}{hurt} && $h->{ret}{n} == 6 && !pet_ails($h), 'a night of rest heals everyone');
+    is($use->('heal1'), 1, 'nothing is wasted on the healthy'); like($g->{S}{log}[-1][0], qr/Nobody needs/);
+    my $o = new_hero(name => 'O', race => 'orc', cls => 'warrior', attr => { map { $_ => 12 } @ATTR });
+    $o->{lvl} = 20; $o->{ret} = { n => 1, hurt => 5, xp => 50 }; @$o{qw(hp fp)} = @{ derive($o) }{qw(hp fp)};
+    $g->{S}{h} = $o; @k = ('ENTER') x 3; $g->cast; is($o->{ret}{hurt}, 5, 'a warrior cannot');
+    my %b; for (1 .. 3000) { $b{$_}++ for @{ Wyrdhearth::Battle::haul($_ % 2 ? $o : new_hero(name => 'N', race => 'elf', cls => 'mage', attr => $o->{attr}), [{ fam => 'plant', lv => 5 }])->{brews} } }
+    ok($b{band}, 'plants leave bandages');
+    $o->{ret} = undef; my @none = grep { $_ eq 'band' } map { @{ Wyrdhearth::Battle::haul($o, [{ fam => 'plant', lv => 5 }])->{brews} } } 1 .. 1000;
+    is(@none, 0, 'but not for those who travel alone');
 }
 done_testing;

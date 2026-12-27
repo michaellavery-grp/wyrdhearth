@@ -44,8 +44,8 @@ sub town ($g, $s) {
         my $hire = 18 + 6 * $h->{lvl};
         my $c = $CLASS{ $h->{cls} };
         my (undef, $one, $many) = calling($h);
-        my $room = $h->{ret} ? calling_cap($h) - $h->{ret}{n} - Wyrdhearth::Rules::garrison($h) : 0;
-        my @m = (["Rest at the inn ($inn gold)", 'inn', 'A bed, a bath and a hot supper. Restores health and focus.'], ['Market: buy', 'buy', 'Weapons, armour, draughts and tools. New stock every few days.'], ['Market: sell', 'sell', 'Turn spare gear into gold.'],
+        my $room = $h->{ret} ? calling_cap($h) - band_size($h) - Wyrdhearth::Rules::garrison($h) : 0;
+        my @m = (["Rest at the inn ($inn gold)", 'inn', 'A bed, a bath and a hot supper. Restores health and focus, and heals companion and followers.'], ['Market: buy', 'buy', 'Weapons, armour, draughts and tools. New stock every few days.'], ['Market: sell', 'sell', 'Turn spare gear into gold.'],
             ['Smith: temper gear', 'temper', 'Each step adds 6% to damage or armour. A town smith can manage +3.'], ['Notice board', 'board', 'Paid work.'], ['Temple: blessing (' . (12 * $h->{lvl}) . ' gold)', 'bless', '+8% power and +3% dodge for five days.'],
             ['Tavern: buy a rumour (' . (8 + 4 * $h->{lvl}) . ' gold)', 'rumour', 'Learn of a place you have not seen.']);
         push @m, ["Hire a $one ($hire gold)", 'hire', "Room for $room more $many."] if $h->{ret} && $c->{join} eq 'hire';
@@ -61,7 +61,7 @@ sub town ($g, $s) {
             next unless $g->_pay($inn, $h->{lvl} < 3 ? 'The innkeeper looks at your purse, then at you, and points to the hayloft.' : undef);
             my $wait = $S->{hour} < 7 ? 7 - $S->{hour} : 31 - $S->{hour};
             $g->pass($wait, 0);
-            pet_rest($h); $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)};
+            party_rest($h); $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)};
             $g->log("You sleep in $s->{n} and wake whole.", 'lime');
             $ui->say('Morning', pick('You wake to bread and bells.', 'You dreamed of a fire with a door in it. The bed was good.', 'Someone has polished your boots. Nobody admits it.', 'Rain on the shutters, and no reason to move. You move.') . ' You are fully restored.');
             $g->store;
@@ -195,7 +195,7 @@ sub companion ($g) {
         return $g->offer_pet($k);
     }
     my $b = pet_bond($p);
-    my @card = (_pet_card($h, $p), "It is $b->[0] ($p->{bond} fights together).", $p->{down} ? ['Badly hurt. It needs a proper rest: an inn, a camp, or a night of sleep.', 'red'] : ());
+    my @card = (_pet_card($h, $p), "It is $b->[0] ($p->{bond} fights together).", $p->{down} ? ['Badly hurt. A night of rest heals it, and so does a bandage kit or a draught (p)' . ($CLASS{ $h->{cls} }{healer} ? ', or your own healing (c)' : '') . '.', 'red'] : ());
     my ($i) = $ui->menu(title => $p->{n}, items => [map { { t => $_, d => \@card } } ($p->{stay} ? 'Fight beside me' : 'Stay out of fights'), 'Rename', 'Part ways']);
     return unless defined $i;
     if ($i == 0) { $p->{stay} = $p->{stay} ? 0 : 1; $g->log($p->{stay} ? "$p->{n} will keep back, and keeps its talents to itself." : "$p->{n} is at your side.", 'tan') }
@@ -445,17 +445,37 @@ sub cast ($g) {
     my $a = Wyrdhearth::Fight::choose($g, @ab) or return;
     return $g->log("You need $a->[2] focus for $a->[1].", 'red') if $h->{fp} < $a->[2];
     if (!$a->[4]{mul}) {
-        my $d = derive($h);
-        return $g->log('You are not hurt.', 'grey') if $h->{hp} >= $d->{hp};
+        my $who = $g->_whom($a->[1], self => 1, party => $CLASS{ $h->{cls} }{healer}) or return;
         $h->{fp} -= $a->[2];
-        my $was = $h->{hp};
-        $h->{hp} = min($d->{hp}, int($h->{hp} + $d->{hp} * $a->[4]{heal}));
-        $g->log("$a->[1]: you recover " . ($h->{hp} - $was) . ' health.', 'lime');
+        $g->_mend($who, $a->[1], $a->[4]{heal}, $a->[4]{heal} >= .4 ? 2 : 1);
         $g->_others_move if $S->{dun};
         return;
     }
     my $m = $g->_aim($CAST_RANGE, $a->[1]) or return;
     $g->_volley($m, $a);
+}
+# Healing outside a fight: who is it for? 'self', 'pet', 'ret', or nothing. %o: self, party (may it
+# be given to others), ask (always ask before giving it to somebody else)
+sub _whom ($g, $title, %o) {
+    my $h = $g->h;
+    my $d = derive($h);
+    my (@w, @i);
+    if ($o{self} && $h->{hp} < $d->{hp}) { push @w, 'self'; push @i, { t => "You ($h->{hp}/$d->{hp})" } }
+    if ($o{party} && pet_ails($h)) { my $p = $h->{pet}; push @w, 'pet'; push @i, { t => "$p->{n} the $PET{ $p->{k} }{n} (" . ($p->{down} ? 'down' : "$p->{hp}/" . pet_max($h)) . ')' } }
+    if ($o{party} && $h->{ret} && $h->{ret}{hurt}) { push @w, 'ret'; push @i, { t => 'Followers (' . $h->{ret}{hurt} . ' wounded)' } }
+    if (!@w) { $g->log($o{party} && has_party($h) ? 'Nobody needs healing.' : $o{self} ? 'You are not hurt.' : 'You have nobody to tend.', 'grey'); return }
+    return $w[0] if @w == 1 && ($w[0] eq 'self' || !$o{ask});
+    my ($i) = $g->ui->menu(title => "$title: for whom?", items => \@i);
+    return defined $i ? $w[$i] : undef;
+}
+sub _mend ($g, $who, $by, $part, $n) {    # $part of their health, or $n followers back on their feet
+    my $h = $g->h;
+    my $d = derive($h);
+    if ($who eq 'self') { my $was = $h->{hp}; $h->{hp} = min($d->{hp}, int($was + $d->{hp} * $part)); return $g->log("$by: you recover " . ($h->{hp} - $was) . ' health.', 'lime') }
+    if ($who eq 'pet') { my $p = $h->{pet}; my $up = $p->{down}; pet_mend($h, $part); return $g->log("$by: $p->{n} " . ($up ? 'is back up' : 'feels better') . " ($p->{hp}/" . pet_max($h) . ').', 'lime') }
+    my (undef, $one, $many) = calling($h);
+    $n = ret_mend($h, $n);
+    $g->log("$by: " . plural($n, $one, $many) . ' back on their feet.', 'lime');
 }
 # Ask for a direction and return the nearest visible foe roughly that way.
 sub _aim ($g, $range, $what) {
@@ -542,7 +562,7 @@ sub _chest ($g, $x, $y) {
     my $gold = int((8 + 6 * $f->{lv}) * (.6 + rand .8) * (1 + derive($h)->{gold} / 100));
     $h->{gold} += $gold;
     $g->log("The chest holds $gold gold.", 'yellow');
-    if (chance(35)) { my $c = weighted({ ($f->{lv} > 12 ? 'heal3' : $f->{lv} > 6 ? 'heal2' : 'heal1') => 5, focus => 3, bomb => 2, recall => 1 }); add_con($h, $c); $g->log("Also: $CONSUM{$c}[0].", 'lime') }
+    if (chance(35)) { my $c = weighted({ ($f->{lv} > 12 ? 'heal3' : $f->{lv} > 6 ? 'heal2' : 'heal1') => 5, focus => 3, bomb => 2, recall => 1, (has_party($h) ? (band => 2) : ()) }); add_con($h, $c); $g->log("Also: $CONSUM{$c}[0].", 'lime') }
     $g->loot(make_item($f->{lv}, max(1, roll_rarity($f->{lv}, 25)), hero => $h)) if chance(60);
 }
 sub dungeon_use ($g) {
@@ -675,7 +695,7 @@ sub hold_menu ($g) {
         $many //= 'followers';
         my $lib = $k->{exp};
         my $brew = join ', ', map { "$k->{brew}{$_} $CONSUM{$_}[0]" } grep { $k->{brew}{$_} } sort keys %{ $k->{brew} || {} };
-        my @m = (['Rest until morning', 'rest', 'Your own bed.'], ["Empty the coffer ($k->{coffer} gold)", 'coffer', 'Income ' . hold_income($h) . ' gold a day.'], ['Improve the hold', 'rooms', map { sprintf '%s %d', $ROOM{$_}[0], $k->{rooms}{$_} || 0 } @ROOMS]);
+        my @m = (['Rest until morning', 'rest', 'Your own bed. Heals everyone with you.'], ["Empty the coffer ($k->{coffer} gold)", 'coffer', 'Income ' . hold_income($h) . ' gold a day.'], ['Improve the hold', 'rooms', map { sprintf '%s %d', $ROOM{$_}[0], $k->{rooms}{$_} || 0 } @ROOMS]);
         push @m, ["Garrison ($k->{garrison} $many)", 'garrison', 'Defence ' . hold_defence($h) . '. Raids so far: ' . $k->{raids}, "The next will be about " . (40 + 6 * $k->{raids}) . '.'] if $h->{ret};
         push @m, [$lib ? $lib->{ready} ? 'Greet your expedition' : "Expedition: back on day $lib->{back}" : 'Send an expedition', 'exp', 'Followers sent abroad come back with gold, maps or treasure. Mostly.'] if $h->{ret};
         push @m, ["Collect draughts ($brew)", 'brew', 'Fresh from the garden.'] if $brew;
@@ -686,7 +706,7 @@ sub hold_menu ($g) {
         $cur = $i;
         my $a = $m[$i][1];
         last if $a eq 'leave';
-        if ($a eq 'rest') { $g->pass($S->{hour} < 7 ? 7 - $S->{hour} : 31 - $S->{hour}, 0); pet_rest($h); my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; $g->log("You sleep in your own bed at $k->{name}.", 'lime'); $g->store }
+        if ($a eq 'rest') { $g->pass($S->{hour} < 7 ? 7 - $S->{hour} : 31 - $S->{hour}, 0); party_rest($h); my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; $g->log("You sleep in your own bed at $k->{name}.", 'lime'); $g->store }
         elsif ($a eq 'coffer') { $h->{gold} += $k->{coffer}; $k->{coffer} = 0 }
         elsif ($a eq 'rooms') { $g->_rooms($k) } elsif ($a eq 'temper') { $g->temper(temper_max($h)) } elsif ($a eq 'gear') { $g->inventory } elsif ($a eq 'stash') { $g->_stash($k) }
         elsif ($a eq 'brew') { add_con($h, $_, $k->{brew}{$_}) for keys %{ $k->{brew} }; $k->{brew} = {} }

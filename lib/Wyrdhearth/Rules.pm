@@ -13,7 +13,7 @@ our $MAX_LEVEL = 20;
 our $PET_LEVEL = 3;
 our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 
-our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
+our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
     make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
@@ -326,21 +326,26 @@ sub ret_unit ($h) {    # one follower's health and damage
 }
 sub join_retinue ($h, $n = 1) {    # returns how many could be taken on
     my $r = $h->{ret} or return 0;
-    my $take = clamp($n, 0, max(0, calling_cap($h) - $r->{n} - garrison($h)));
+    my $take = clamp($n, 0, max(0, calling_cap($h) - band_size($h) - garrison($h)));
     $r->{n} += $take;
     return $take;
 }
+# {ret}{n} are fit to fight. {ret}{hurt} (optional) travel with you but sit out fights until healed.
+sub band_size ($h) { my $r = $h->{ret} or return 0; $r->{n} + ($r->{hurt} || 0) }
+sub ret_mend ($h, $n = 1e9) { my $r = $h->{ret} or return 0; $n = min($n, $r->{hurt} || 0); $r->{hurt} -= $n if $n; $r->{n} += $n; $n }
+sub has_party ($h) { $h->{pet} || $h->{ret} ? 1 : 0 }
+sub party_rest ($h) { pet_rest($h); ret_mend($h) }
 sub garrison ($h) { my $k = $h->{hold} or return 0; ($k->{garrison} || 0) + ($k->{exp} ? $k->{exp}{n} : 0) }
 # Everyone who follows you: with you, guarding the hold, and out on (or back from) an expedition.
 sub muster ($h) {
     my $k = $h->{hold} || {};
     my $e = $k->{exp};
-    my %m = (with => $h->{ret}{n}, home => $k->{garrison} || 0, out => $e && !$e->{ready} ? $e->{n} : 0, back => $e && $e->{ready} ? $e->{n} : 0, cap => calling_cap($h));
-    $m{all} = $m{with} + $m{home} + $m{out} + $m{back};
+    my %m = (with => $h->{ret}{n}, hurt => $h->{ret}{hurt} || 0, home => $k->{garrison} || 0, out => $e && !$e->{ready} ? $e->{n} : 0, back => $e && $e->{ready} ? $e->{n} : 0, cap => calling_cap($h));
+    $m{all} = $m{with} + $m{hurt} + $m{home} + $m{out} + $m{back};
     return \%m;
 }
 # Hired swords want paying. Pilgrims, cultists and the dead do not.
-sub wages ($h) { $h->{ret} && $CLASS{ $h->{cls} }{join} eq 'hire' ? ceil(($h->{ret}{n} + garrison($h)) * (1 + $h->{lvl} / 8)) : 0 }
+sub wages ($h) { $h->{ret} && $CLASS{ $h->{cls} }{join} eq 'hire' ? ceil((band_size($h) + garrison($h)) * (1 + $h->{lvl} / 8)) : 0 }
 
 # ------------------------------------------------------------ companions
 # { k => kind, n => name, look, hp, bond => fights together, down => 1 when knocked out, stay => 1 }
@@ -355,6 +360,8 @@ sub pet_bond ($p) { my $r = $BOND[0]; for (@BOND) { $r = $_ if $p->{bond} >= $_-
 sub pet_max ($h, $p = $h->{pet}) { int((12 + 6 * $h->{lvl}) * $PET{ $p->{k} }{hp} * pet_bond($p)->[2]) }
 sub pet_dmg ($h, $p = $h->{pet}) { (2 + 1.2 * $h->{lvl}) * $PET{ $p->{k} }{dmg} * pet_bond($p)->[2] }
 sub pet_title ($p) { (my $l = $p->{look}) =~ s/very-/very /; "$l $PET{ $p->{k} }{n}" }
+sub pet_ails ($h) { my $p = $h->{pet}; $p && ($p->{down} || $p->{hp} < pet_max($h)) ? 1 : 0 }
+sub pet_mend ($h, $part) { my $p = $h->{pet} or return; my $m = pet_max($h); $p->{hp} = min($m, max(1, int(($p->{down} ? 0 : $p->{hp}) + $m * $part))); $p->{down} = 0 }
 sub pet_rest ($h) { my $p = $h->{pet} or return; $p->{down} = 0; $p->{hp} = pet_max($h) }
 sub pet_price ($h, $k) { $PET{$k}{price} + 8 * ($h->{lvl} - 1) }
 

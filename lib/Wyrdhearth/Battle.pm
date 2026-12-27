@@ -40,7 +40,7 @@ sub haul ($h, $foes) {
         if ($f->{elite} || $f->{boss}) { push @{ $r{items} }, make_item($lv, max(2, roll_rarity($lv, $luck + 30)), hero => $h) }
         elsif (chance($t->{gear} * (1 + $luck / 100))) { push @{ $r{items} }, make_item($lv, min(4, roll_rarity($lv, $luck)), hero => $h, slot => pick(@{ $t->{slots} })) }
         push @{ $r{shiny} }, [pick(@{ $t->{things} }), max(1, int((3 + 1.3 * $lv) * (.6 + rand .9) * $gm))] if chance($t->{shiny});
-        if (chance($t->{brew})) { my $c = pick(@{ $t->{brews} }); push @{ $r{brews} }, $c eq 'heal' ? $lv > 12 ? 'heal3' : $lv > 6 ? 'heal2' : 'heal1' : $c }
+        if (chance($t->{brew})) { my $c = pick(@{ $t->{brews} }); $c = 'heal' if $c eq 'band' && !has_party($h); push @{ $r{brews} }, $c eq 'heal' ? $lv > 12 ? 'heal3' : $lv > 6 ? 'heal2' : 'heal1' : $c }
     }
     return \%r;
 }
@@ -158,7 +158,7 @@ sub act ($bt, $kind, %o) {
     elsif ($kind eq 'item') {
         my $k = $o{con};
         my ($n, $what, $pow) = @{ $CONSUM{$k} };
-        return '' if !$h->{con}{$k} || $what =~ /camp|recall/;
+        return '' if !$h->{con}{$k} || $what =~ /camp|recall|mend/;
         add_con($h, $k, -1);
         if ($what eq 'heal') { my $g = $bt->_heal($d->{hp} * $pow); $bt->say("You drink the $n and recover $g health.") }
         elsif ($what eq 'focus') { $h->{fp} = min($d->{fp}, int($h->{fp} + $d->{fp} * $pow)); $bt->say("Your mind clears.") }
@@ -318,15 +318,17 @@ sub skip_turn ($bt) {
     $bt->_pet; $bt->_allies if $bt->living; $bt->_foes if $bt->living; $bt->_upkeep;
     return 1;
 }
+# % of fallen followers who are only wounded, and halflings, who are luckier.
+our ($WOUND, $WOUND_LUCKY) = (75, 85);
 # Settle up after the fight: followers lost and gained, experience and gold.
 sub finish ($bt) {
     my $h = $bt->{h};
-    my %r = (xp => 0, gold => 0, lost => 0, raised => 0);
+    my %r = (xp => 0, gold => 0, lost => 0, hurt => 0, raised => 0);
     if (my $al = $bt->{al}) {
-        my $lost = $al->{start} - $al->{n};
-        my $save = $h->{race} eq 'halfling' ? 65 : 40;    # some of the fallen are only wounded
-        for (1 .. $lost) { $r{lost}++ if !chance($save) }
-        $h->{ret}{n} -= $r{lost};
+        my $fell = $al->{start} - $al->{n};
+        for (1 .. $fell) { $r{ chance($h->{race} eq 'halfling' ? $WOUND_LUCKY : $WOUND) ? 'hurt' : 'lost' }++ }
+        $h->{ret}{n} -= $fell;
+        $h->{ret}{hurt} = ($h->{ret}{hurt} || 0) + $r{hurt} if $r{hurt};
         $h->{ret}{xp}++ if $bt->over eq 'won';
     }
     if (my $p = $bt->{pet}) {

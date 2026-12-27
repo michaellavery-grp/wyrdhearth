@@ -70,6 +70,11 @@ steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage
 the farther you walk from home. The panel shows how dangerous. Type a word as the world seed to
 share a world with a friend.
 
+**Healing the others.** A night of rest heals your companion and your wounded followers. Where there is
+no bed, press `p`. A bandage kit gets a companion up at half health, or two followers back on their
+feet, and a healing draught can be shared with either. Paladins, clerics and shamans can also spend
+focus on them with `c`.
+
 **Tasks** come from notice boards in towns. `g` lists them first and takes you there; for a cull it
 finds the nearest patch of the right country, and choosing it again hunts something down. The map
 names every region and marks your tasks with `!`.
@@ -106,7 +111,8 @@ reavers. A goblin mage becomes the Grand Explodomancer, adored by fuse-lighters 
   and suffer less from each, but hit weakly. *Hold back*: they sit the fight out.
 - **Experience.** They improve together, from green through blooded, seasoned and veteran to fabled,
   which makes them 75% stronger than when they started.
-- **Losses.** Some of the fallen are only wounded and come back. The rest are gone for good.
+- **Losses.** About three in four of the fallen are only wounded. They stay with you but sit out
+  fights until healed. The rest are gone for good.
 - **Wages.** If you cannot pay hired followers, they take what you have and one leaves each night.
 - **How many** you can lead grows with your level and your Presence. A hold adds more, and so does
   its Great Hall. Humans can lead one extra and goblins two.
@@ -173,9 +179,9 @@ experienced ones run less.
 |---|---|
 | arrows, `hjkl`, `yubn` | move |
 | `g` `m` `r` `B` | travel to a task or known place, world map, rest, build a hold |
-| `i` `C` `p` `f` `e` `t` | pack, character, use a draught, followers, companion, tasks |
+| `i` `C` `p` `f` `e` `t` | pack, character, draughts and bandages, followers, companion, tasks |
 | `x` `>` `<` `.` | dungeons: explore, to the stairs down, to the way out, wait |
-| `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere |
+| `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere, between fights |
 | `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills, defend, item, orders, study, flee |
 | `S` `Q` `?` | save, save and quit, help |
 

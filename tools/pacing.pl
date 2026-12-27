@@ -25,7 +25,7 @@ sub run {
             if (chance(30)) { my $it = make_item($lv, roll_rarity($lv), hero => $h); if (is_upgrade($h, $it)) { $h->{gear}{ $it->{slot} } = $it } else { $h->{gold} += sell_price($h, $it) } }
             if ($h->{lvl} >= 8 && $h->{gear}{body}{r} < 4) { $h->{gear}{body} = make_garb($h) }
             if ($h->{lvl} >= 10 && !$hit{relic}++) { $h->{gear}{weapon} = make_relic($h) }
-            if ($rest) { my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; $h->{gold} -= 3 + 2 * $lv if $h->{gold} > 40; $h->{gold} -= wages($h); $h->{gold} = 0 if $h->{gold} < 0;
+            if ($rest) { party_rest($h); my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; $h->{gold} -= 3 + 2 * $lv if $h->{gold} > 40; $h->{gold} -= wages($h); $h->{gold} = 0 if $h->{gold} < 0;
                 while (($h->{con}{heal1} || 0) < 3 && $h->{gold} > 40) { $h->{gold} -= 18; add_con($h, 'heal1') }
                 if ($h->{ret}) { while ($h->{gold} > 300 && join_retinue($h)) { $h->{gold} -= 18 + 6 * $lv } } }
             for (5, 9, 15, 20) { if ($h->{lvl} >= $_ && !$hit{$_}++) { $t{$_}[0] += $f; $t{$_}[1] += $dead; $t{$_}[2] += $h->{gold} } }

@@ -56,7 +56,7 @@ our %CLASS = (
         [8, 'War Shout', 8, 'all', { mul => 0.4, fx => ['weak', 90, 3], self => ['might', 3] }, 'Foes falter; you hit harder.'],
         [12, 'Headsman', 12, 'one', { mul => 2.0, exec => 1.8 }, 'Devastating against the badly wounded.'],
         [16, 'Last Man Standing', 18, 'self', { heal => 0.45, self => ['might', 4] }, 'Refuse to die, loudly.']] },
-    paladin => { n => 'Paladin', key => 'mig', hp => 31, hpl => 9, fp => 13, fpl => 3, arm => 3, shield => 1,
+    paladin => { n => 'Paladin', healer => 1, key => 'mig', hp => 31, hpl => 9, fp => 13, fpl => 3, arm => 3, shield => 1,
         weap => [qw(sword mace)], start => 'mace', hold => 'temple', style => 'guard', join => 'hire',
         d => 'A sworn oath in plate. Hits hard, heals, and hates the dead.', ab => [
         [1, 'Dawnstrike', 4, 'one', { mul => 1.5, el => 'holy' }, 'A blow wrapped in first light.'],
@@ -92,7 +92,7 @@ our %CLASS = (
         [8, 'Chain Storm', 12, 'all', { mul => 1.3, el => 'storm' }, 'Lightning, introduced to everyone.'],
         [12, 'Slow Hour', 14, 'all', { mul => 0.5, el => 'arcane', fx => ['stun', 55, 1] }, 'Time stumbles.'],
         [16, 'Starfall', 24, 'all', { mul => 2.2, el => 'arcane' }, 'Point at the sky. Point at them.']] },
-    cleric => { n => 'Cleric', far => 1, key => 'spi', hp => 27, hpl => 8, fp => 17, fpl => 4, arm => 2, shield => 1,
+    cleric => { n => 'Cleric', healer => 1, far => 1, key => 'spi', hp => 27, hpl => 8, fp => 17, fpl => 4, arm => 2, shield => 1,
         weap => [qw(mace staff)], start => 'mace', hold => 'temple', style => 'choir', join => 'drift',
         d => 'Keeper of the last lamps. Mends, wards and endures.', ab => [
         [1, 'Mend', 5, 'self', { heal => 0.32 }, 'Restore 32% of your health.'],
@@ -101,7 +101,7 @@ our %CLASS = (
         [8, 'Sunburst', 11, 'all', { mul => 1.15, el => 'holy' }, 'Noon, all at once.'],
         [12, 'Litany', 12, 'self', { heal => 0.2, self => ['regen', 6] }, 'Mend a little, every turn.'],
         [16, 'Wrath of Lamps', 20, 'all', { mul => 1.8, el => 'holy', fx => ['burn', 60, 3] }, 'Mercy has a limit.']] },
-    shaman => { n => 'Shaman', far => 1, key => 'spi', hp => 27, hpl => 8, fp => 16, fpl => 4, arm => 2, shield => 0,
+    shaman => { n => 'Shaman', healer => 1, far => 1, key => 'spi', hp => 27, hpl => 8, fp => 16, fpl => 4, arm => 2, shield => 0,
         weap => [qw(staff axe)], start => 'staff', hold => 'lodge', style => 'hex', join => 'drift',
         d => 'Speaks with storm, bone and root. They speak back.', ab => [
         [1, 'Storm Lash', 4, 'one', { mul => 1.65, el => 'storm' }, 'A whip of blue-white light.'],
@@ -254,7 +254,7 @@ our %MONSTER = (
 # gold: coins, against an average foe. gear: % chance of an item, from these slots.
 # shiny: % chance of a small valuable, paid as gold. brew: % chance of a draught from the list.
 our %HAUL = (
-    folk      => { gold => 1.5, gear => 18, slots => [qw(weapon weapon off head body hands feet)], shiny => 8, brew => 10, brews => [qw(heal heal bomb camp)],
+    folk      => { gold => 1.5, gear => 18, slots => [qw(weapon weapon off head body hands feet)], shiny => 8, brew => 10, brews => [qw(heal heal bomb camp band)],
         things => ['a purse of clipped coins', 'a pair of loaded dice', 'a gold tooth', 'somebody else\'s wedding ring'] },
     undead    => { gold => 1.1, gear => 14, slots => [qw(weapon off head body ring neck)], shiny => 14, brew => 5, brews => [qw(salve heal)],
         things => ['the coins from its eyes', 'a tarnished grave-brooch', 'a silver coffin nail', 'a burial comb'] },
@@ -270,7 +270,7 @@ our %HAUL = (
         things => ['a fine pelt', 'a swallowed signet', 'a bright collar buckle', 'a pair of good tusks'] },
     insect    => { gold => .3, gear => 9, slots => [qw(ring neck)], shiny => 34, brew => 8, brews => [qw(salve heal)],
         things => ['an iridescent wing-case', 'a silk-wrapped trinket', 'a bead of amber', 'a stinger like a needle'] },
-    plant     => { gold => .3, gear => 8, slots => [qw(ring neck)], shiny => 24, brew => 26, brews => [qw(heal heal salve focus)],
+    plant     => { gold => .3, gear => 8, slots => [qw(ring neck)], shiny => 24, brew => 26, brews => [qw(heal heal salve focus band)],
         things => ['a ring grown into a root', 'a seed like a pearl', 'a knot of heartwood', 'a lump of gold resin'] },
 );
 our @PREFIX = (['', 1, 1], ['', 1, 1], ['', 1, 1], ['', 1, 1], ['', 1, 1], ['young ', .8, .9], ['scarred ', 1.2, 1], ['frenzied ', .9, 1.25],
@@ -385,6 +385,7 @@ our %CONSUM = (
     heal1 => ['Red Draught', 'heal', .35, 18, 1, 'Restores 35% health'], heal2 => ['Crimson Philtre', 'heal', .65, 70, 7, 'Restores 65% health'],
     heal3 => ['Phoenix Tears', 'heal', 1, 210, 13, 'Restores all health'],
     focus => ['Blue Tonic', 'focus', .5, 30, 1, 'Restores half your focus'], bomb => ['Firebomb', 'bomb', 1.5, 40, 1, 'Burns every foe'],
+    band  => ['Bandage Kit', 'mend', .5, 22, 1, 'Between fights: gets a companion up, or restores half its health, or puts two wounded followers back on their feet'],
     salve => ['Bitter Salve', 'cure', 1, 15, 1, 'Cures all ills in a fight'], camp => ['Camp Kit', 'camp', .7, 16, 1, 'Camp in the wild (R)'],
     recall => ['Hearthstone Shard', 'recall', 1, 60, 1, 'Carries you to the last town, or your hold'],
 );
