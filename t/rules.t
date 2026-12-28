@@ -164,7 +164,7 @@ subtest 'fights end and settle' => sub {
             my $q = { k => 'slay', biome => $b, need => 4, got => 0, lv => 3, gold => 1, xp => 0, t => "Cull 4 foes: $BIOME{$b}{n}" };
             $S->{quests} = [$q]; $S->{x} = $w->{start}[0]; $S->{y} = $w->{start}[1]; $h->{hp} = derive($h)->{hp};
             my $n = 0;
-            until ($g->task_done($q) || ++$n > 12) { @k = ('ENTER', '1'); $h->{lvl} = 12; $h->{xp} = 0; $g->travel; @k = () }
+            until ($g->task_done($q) || ++$n > 30) { @k = ('ENTER', '1'); $h->{lvl} = 12; $h->{xp} = 0; $g->travel; @k = () }
             ok($g->task_done($q), "world $seed: $b culled in $n choices");
             @k = (); is($g->task_aim($q)->{n}, Wyrdhearth::World::nearest_town($w, @$S{qw(x y)})->{n}, 'then to a notice board');
         }
@@ -448,4 +448,5 @@ use Wyrdhearth::World qw(d_light);
     $found = 0; for (1 .. 40) { ($g, $f, $saw) = $room->($h{'elf mage'}, undef, [], secret => { '3,0' => 1 }); $g->_notice(d_light($f)); $found++ if $f->{map}[0] =~ /\+/ } cmp_ok($found, '>', 28, 'elves see secret doors');
     ok(casts($h{'elf mage'}) && !casts($h{'human warrior'})); ($g, undef, $saw) = $room->($h{'elf mage'}, undef, []); Wyrdhearth::Fight::choose($g, abilities($h{'elf mage'})); like($$saw, qr/Spells/, 'casters have spells');
 }
+for my $c (@CLASSES) { for (grep { $_->[4]{self} } @{ $CLASS{$c}{ab} }) { like(self_text($_), qr/^\w+: \S.*\S for \d turns$/, "$_->[1] says what it does and for how long") } }
 done_testing;

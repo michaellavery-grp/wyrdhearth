@@ -58,5 +58,12 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
   Every screen that shows an item uses `item_page` in Game.pm.
 - The hold picture is `hold_view` in Places.pm from `%YARD`, `@WALLS` and `%GLINT` in Data.pm, drawn through the
   `scene` option of `menu`. `hall.json` holds both the fallen and the keepers (`hall` and `keepers` in Save.pm).
+- Short skills (`self => [status, turns]`) are described by `self_text` in Rules.pm. Its `%w` needs words for every status
+  any class uses: `might` was once left out, so two warrior skills showed "Might:  for 3 turns". `boon_text` has the same
+  kind of table for `%BOON`. After adding wording like this, print it for all eight classes, not only the one asked about.
+- Tests are not fully repeatable even with `srand`, because Perl's hash order changes on every run. Never let a test depend
+  on average luck: give loops a generous limit and a way out. If one fails now and then, run that file ten times.
+- This project is worked on from two computers (macOS, and Windows with WSL). `git fetch` and look before starting, and
+  `git pull --ff-only`. Saves are separate on each machine and never go in the repo.
 - After changing any number in fights or loot, run both tools and look at the curve.
 - `item_score` decides every `^`/`=` mark, `E` and sell-all. A new bonus, or a change to how one works in `Battle.pm`, needs a matching term there; check with `tools/worth.pl`. Prices (`item_value`) use `%WORTH` and do not know the hero.

@@ -138,7 +138,7 @@ sub boon_text ($h, $k) {
 # What a short-lived skill does and for how long. These count turns and end with the fight.
 sub self_text ($ab) {
     my ($s, $turns) = @{ $ab->[4]{self} };
-    my %w = (evade => '+30%% dodge', guard => 'a third less harm', ward => 'a ward that soaks harm', regen => 'health back each turn', haste => 'act twice a turn');
+    my %w = (evade => '+30%% dodge', might => '+30%% damage', guard => 'a third less harm', ward => 'a ward that soaks harm', regen => 'health back each turn', haste => 'act twice a turn');
     return sprintf("$STATUS{$s}[0]: " . ($w{$s} || '') . " for $turns turns");
 }
 # How far the weapon in hand can strike, or 0. Dungeon map only.
