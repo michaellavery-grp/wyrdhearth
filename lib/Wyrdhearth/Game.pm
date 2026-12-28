@@ -100,7 +100,9 @@ sub help ($g) {
         ['FIGHTING', 'yellow'], 'a attack, 1-6 or c for skills, d defend (halves blows, gathers focus), i items, o follower orders, f flee. Left and right choose a target. Every kind of foe has a weakness: the dead hate holy fire, beasts fear flame.', '',
         ['SHOOTING AND CASTING', 'yellow'], 'Underground you can strike from afar. a then a direction shoots a bow, looses a bolt from a staff or wand, or throws a dagger (short range). c casts a spell or skill, then asks for a direction. Enter instead of a direction picks the nearest foe. A sleeping target takes more harm; a wounded one comes running. In the open, archers and casters often strike before every foe has reached them.', '',
         ['LASTING SPELLS', 'yellow'], 'Mages, clerics, shamans and necromancers have spells that hold for 12 or 24 hours, such as Mage Armour. Cast them with c before trouble starts. The panel counts down the hours. Attacks from afar are at full strength only against foes that have not noticed you, and half strength after that.', '',
-        ['DUNGEONS', 'yellow'], 'A small letter is a lone foe; a CAPITAL is a pack. The panel lists who is in sight, how many, and how the fight looks: easy, fair, risky, hard or DEADLY. x explores by itself, and goes to meet anything awake; . waits. > walks to the stairs once seen. $ is a chest, ~ a fountain, B the hoard, guarded by the master (&). < leads back out.', '',
+        ['DUNGEONS', 'yellow'], 'A small letter is a lone foe; a CAPITAL is a pack. The panel lists who is in sight, how many, and how the fight looks: easy, fair, risky, hard or DEADLY. x explores by itself, goes to meet anything awake, and stops beside chests; . waits and searches again. > walks to the stairs once seen. $ is a chest: step onto it, or press Enter beside it. ~ is a fountain, ^ a trap, + a door, B the hoard, guarded by the master (&). < leads back out.', '',
+        ['TRAPS, LOCKS AND SECRETS', 'yellow'], 'Some chests are locked, some are trapped, and some rooms are behind secret doors. Rogues find traps before they step on them, disarm them, and pick locks. Anyone else can force a lock, which is loud, or leave it. Elves see most secret doors and dwarves feel the hollow behind them; rogues find many, others few.', '',
+        ['TWO BLADES', 'yellow'], 'From level 3 a rogue can wield a dagger, dirk or shortsword in the off hand. It strikes after each attack, and after each skill aimed at one foe.', '',
         ['COMPANIONS', 'yellow'], 'From level 3 a ranger can tame a wild animal and a mage can call a familiar: press e. Anyone else can buy a dog, cat or hawk in towns or from traders. Each kind has its own talent, and grows with you. Knocked out, it stays out of fights until healed. In a hardcore chronicle it can die.', '',
         ['SKILLS OF OTHERS', 'yellow'], 'Followers and companions gain levels by winning battles with you. Each level, up to 10, they learn a skill or improve one. The first of each kind come first; more open at levels 4, 5, 7 and 8. Only two can be in use at a time, three from level 7: choose them with f or e, or pick a whole defensive or aggressive set.', '',
         ['HEALING OTHERS', 'yellow'], 'Most followers who fall are only wounded. They stay with you but sit out fights until healed. A night of rest heals everyone. In the wild or underground, press p: a bandage kit helps a companion or two followers, and a draught can be given to either. Paladins, clerics and shamans can also heal others with c.', '',
@@ -637,7 +639,11 @@ sub level_up ($g, $l) {
     @$h{qw(hp fp)} = @$d{qw(hp fp)};
     pet_rest($h);
     $g->log("You reach level $l.", 'yellow');
-    for my $a (grep { $_->[0] == $l } @{ $c->{ab} }) { $ui->say('A new skill', [[$a->[1], 'yellow'], $a->[5], "Costs $a->[2] focus."]); $g->log("You learn $a->[1].", 'ice') }
+    for my $a (grep { $_->[0] == $l } @{ $c->{ab} }) { $ui->say(casts($h) ? 'A new spell' : 'A new skill', [[$a->[1], 'yellow'], $a->[5], "Costs $a->[2] focus."]); $g->log("You learn $a->[1].", 'ice') }
+    if ($l == 3 && $h->{cls} eq 'rogue') {
+        $ui->say('Two blades', ['You have been practising with the other hand. Nobody saw. That was rather the point.', '', ['You can now wield a dagger, dirk or shortsword in your off hand.', 'yellow'], 'It strikes after every attack and every skill aimed at one foe. Open your pack (i) and choose a blade.']);
+        $g->log('You can now fight with two blades.', 'yellow');
+    }
     $g->milestone($_) for grep { $l >= $_ && !$S->{ms}{$_} } $PET_LEVEL, $GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL;
     $ui->say('The summit', 'You have reached level 20. There is nobody left to learn from, and one thing left to do.') if $l == $MAX_LEVEL;
     $g->store;
@@ -688,9 +694,8 @@ sub loot ($g, $it, $quiet = 0) {
     $g->log('Found: ' . item_name($it) . ($better ? ' (better than yours)' : ''), $RARITY[ $it->{r} ][1]);
     return if $quiet && !$better;
     if ($better) {
-        my $old = $h->{gear}{ $it->{slot} };
         my ($i) = $g->ui->menu(title => 'You found something better', text => '', items => [
-            { t => 'Wear it now', d => [[item_name($it), $RARITY[ $it->{r} ][1]], item_lines($it), '', $old ? (['Now worn: ' . item_name($old), 'grey'], map { [$_, 'grey'] } item_lines($old)) : ['Nothing worn there.', 'grey']] }, { t => 'Put it in the pack' }]);
+            { t => $it->{slot} eq 'weapon' ? 'Wield it now' : 'Wear it now', d => [$g->item_page($it)] }, { t => 'Put it in the pack' }]);
         equip($h, $#{ $h->{pack} }) if defined $i && $i == 0;
     }
 }
@@ -798,7 +803,7 @@ sub sheet ($g) {
     push @l, '';
     for my $p ([0, 1], [2, 3], [4, 5]) { push @l, join '   ', map { my $k = $ATTR[$_]; sprintf '%-9s %2d (%+d)%s', $ATTR_NAME{$k}, $d->{$k}, mod($d->{$k}), $d->{$k} != $h->{attr}{$k} ? sprintf(' %+d gear', $d->{$k} - $h->{attr}{$k}) : '        ' } @$p }
     push @l, '', sprintf('Health %d   Focus %d   Power %d   Armour %d', @$d{qw(hp fp power arm)}), sprintf('Critical %d%%   Dodge %d%%   Spell ward %d%%   Life steal %d%%', @$d{qw(crit dodge ward leech)}),
-        sprintf('Thorns %d   Regen %d   Gold +%d%%   Exp +%d%%   Strikes: %s', @$d{qw(thorn regen gold xp el)}), '', [$RACE{ $h->{race} }{perk}, 'ice'], '';
+        sprintf('Thorns %d   Regen %d   Gold +%d%%   Exp +%d%%   Strikes: %s', @$d{qw(thorn regen gold xp el)}), ($d->{twin} ? sprintf('Off hand strikes for %d (%s)', @$d{qw(twin twel)}) : ()), '', [$RACE{ $h->{race} }{perk}, 'ice'], '';
     push @l, map { [sprintf('%d. %-18s %2d focus  %s', $_->[0], @$_[1, 2, 5]), 'white'] } abilities($h);
     push @l, '', ['Embers: ' . (join(', ', map { $WARDEN{$_}{boon}[1] } sort keys %{ $h->{embers} }) || 'none yet'), 'red'], "Foes slain $h->{kills}. " . ($h->{hard} ? 'Hardcore.' : "Fallen $h->{deaths} times.");
     $g->ui->say('Character', \@l, w => 74);
@@ -814,7 +819,7 @@ sub inventory ($g, $sel = 0) {
         }
         for my $it (@{ $h->{pack} }) {
             my $ok = can_use($h, $it);
-            push @rows, { t => sprintf(' %s %s', item_mark($h, $it), item_name($it)), c => $ok ? $RARITY[ $it->{r} ][1] : 'grey', d => sub { [[item_name($it), $RARITY[ $it->{r} ][1]], item_lines($it), 'Worth ' . sell_price($h, $it) . ' gold', '', $g->compare($it)] } };
+            push @rows, { t => sprintf(' %s %s', item_mark($h, $it), item_name($it)), c => $ok ? $RARITY[ $it->{r} ][1] : 'grey', d => sub { [$g->item_page($it, 'Worth ' . sell_price($h, $it) . ' gold')] } };
         }
         $ui->clear;
         my ($i, $k) = $ui->menu(title => "Pack (" . @{ $h->{pack} } . "/40)   Gold $h->{gold}", items => \@rows, cur => $cur, keys => 'dE', nonum => 1, help => 'Enter wear/remove, E wear best, d drop. ^ better, = even, x unusable');
@@ -823,21 +828,56 @@ sub inventory ($g, $sel = 0) {
         if ($k eq 'E') { $g->wear_best; next }
         my $n = $i - @SLOTS;
         if ($k eq 'd') { if ($n >= 0 && $ui->confirm('Drop', 'Leave ' . item_name($h->{pack}[$n]) . ' behind?')) { splice @{ $h->{pack} }, $n, 1 } }
-        elsif ($n >= 0) { equip($h, $n) or $ui->say('No', 'Your craft does not use that.') }
+        elsif ($n >= 0) {
+            my $it = $h->{pack}[$n];
+            my $slot;
+            if ($h->{gear}{weapon} && off_hand($h, $it)) {
+                my ($w) = $ui->menu(title => 'Which hand?', cur => best_slot($h, $it) eq 'off' ? 1 : 0, items => [map { { t => sprintf('%-9s now %s', $_->[1], $h->{gear}{ $_->[0] } ? item_name($h->{gear}{ $_->[0] }) : 'empty') } } ['weapon', 'Main hand'], ['off', 'Off hand']]);
+                next unless defined $w;
+                $slot = $w ? 'off' : 'weapon';
+            }
+            equip($h, $n, $slot) or $ui->say('No', 'Your craft does not use that.');
+        }
         else { unequip($h, $SLOTS[$i]) }
     }
 }
-sub compare ($g, $it) {    # what changes if this is worn
+# An item beside the one it would replace: what it is, where it goes, both sets of numbers, and the verdict.
+sub item_page ($g, $it, @more) {
+    my $h = $g->h;
+    my $slot = best_slot($h, $it);
+    my $old = $h->{gear}{$slot};
+    my ($type, $where, @rest) = item_lines($it);
+    my ($say, @diff) = $g->compare($it, $slot);
+    $where =~ s/ \(rogues.*// unless $h->{cls} eq 'rogue' && $h->{lvl} < 3;    # only where it is news
+    $where = 'Wielded in the off hand' if $slot eq 'off' && $it->{slot} eq 'weapon';
+    my $num = sub ($i, $k) {
+        return 0 unless $i;
+        my $p = 1 + .06 * ($i->{plus} || 0);
+        return $k eq 'dmg' ? int(($i->{dmg} || 0) * $p + .5) : $k eq 'armour' ? int(($i->{arm} || 0) * $p + .5) : $i->{b}{$k} || 0;
+    };
+    my @t = ([sprintf('%-14s%8s%8s', '', 'worn', 'this'), 'grey']);
+    for my $k (qw(dmg armour), sort keys %{ { %{ $it->{b} }, ($old ? %{ $old->{b} } : ()) } }) {
+        my ($o, $n) = ($num->($old, $k), $num->($it, $k));
+        next unless $o || $n;
+        my $name = { dmg => 'Damage', armour => 'Armour', arm => 'Extra armour', regen => 'Health a turn' }->{$k} || ucfirst $AFFIX{$k}[0];
+        push @t, [sprintf('%-14.14s%8s%8s', $name, map { $_ || '-' } $o, $n), $n > $o ? 'lime' : $n < $o ? 'red' : 'white'];
+    }
+    if ($it->{dmg} || ($old && $old->{dmg})) { my @e = map { !$_ || !$_->{dmg} ? '-' : ($_->{el} || 'phys') eq 'phys' ? 'plain' : $_->{el} } $old, $it; push @t, [sprintf('%-14s%8s%8s', 'Element', @e), 'white'] if grep { !/^(?:plain|-)$/ } @e }
+    return ([item_name($it), $RARITY[ $it->{r} ][1]], $type, [$where, 'yellow'], $say,
+        [$old ? 'Worn: ' . item_name($old) : 'Nothing worn there now', 'tan'], @t, @diff, (map { [$_, 'grey'] } grep { /^(?:Strong|")/ } @rest), @more);
+}
+sub compare ($g, $it, $slot = best_slot($g->h, $it)) {    # what changes if this is worn
     my $h = $g->h;
     return ['Your craft cannot use this.', 'red'] unless can_use($h, $it);
-    my %t = (%$h, gear => { %{ $h->{gear} }, $it->{slot} => $it });
+    my %t = (%$h, gear => { %{ $h->{gear} }, $slot => $it });
     my ($a, $b) = (derive($h), derive(\%t));
-    my @n = ([power => 'power'], [arm => 'armour'], [hp => 'health'], [fp => 'focus'], [crit => '% critical'], [dodge => '% dodge'], [leech => '% life steal'], [regen => 'regen'], [ward => '% ward'], [thorn => 'thorns'], [gold => '% gold'], [xp => '% experience'], map { [$_ => $ATTR_NAME{$_}] } @ATTR);
-    my @o = map { my $v = int($b->{ $_->[0] }) - int($a->{ $_->[0] }); $v ? [sprintf('%+d %s', $v, $_->[1]), $v > 0 ? 'lime' : 'red'] : () } @n;
-    push @o, ["strikes: $a->{el} to $b->{el}", 'white'] if $a->{el} ne $b->{el};
+    my @n = ([power => 'power'], [twin => 'off-hand damage'], [arm => 'armour'], [hp => 'health'], [fp => 'focus'], [crit => '% critical'], [dodge => '% dodge'], [leech => '% life steal'], [regen => 'regen'], [ward => '% ward'], [thorn => 'thorns'], [gold => '% gold'], [xp => '% experience']);
+    my (@up, @down);
+    for (@n) { my $v = int($b->{ $_->[0] }) - int($a->{ $_->[0] }) or next; push @{ $v > 0 ? \@up : \@down }, sprintf('%+d%s', $v, $_->[1] =~ /^%/ ? $_->[1] : " $_->[1]") }
+    my @o = ((@down ? [join(', ', @down), 'red'] : ()), (@up ? [join(', ', @up), 'lime'] : ()));
     my $p = item_gain($h, $it);
     my $say = is_upgrade($h, $it) ? ['Better', 'lime'] : $p > -1.5 ? ['About even', 'yellow'] : ['Worse', 'red'];
-    return ([sprintf('%s for you: %+.1f%%', $say->[0], $p), $say->[1]], ['If worn:', 'grey'], @o ? @o : ['no real change', 'grey']);
+    return ([sprintf('%s for you: %+.1f%%', $say->[0], $p), $say->[1]], @o ? (['In all, for you:', 'grey'], @o) : ['No real change for you.', 'grey']);
 }
 sub wear_best ($g) {
     my $h = $g->h;

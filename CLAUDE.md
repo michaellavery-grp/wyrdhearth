@@ -27,6 +27,9 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - `UI.pm`: widgets over five primitives, with `UI::Term` (Curses) and `UI::Fake` (tests).
 - `Save.pm`: JSON saves and the Hall of the Fallen.
 
+- `screenshots/`: images for the README, 100 x 30. Take them from the real game with invented heroes in a temporary
+  `WYRDHEARTH_HOME`, never from anyone's saves. Retake them when a screen changes.
+
 ## Conventions and traps
 
 - All game state is plain data in `$g->{S}`, saved as is. Put no objects or code refs in it.
@@ -45,6 +48,14 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
   screens `grow`, `learn` and `skills` in Game.pm. Only skills listed in `{on}` work: ask `skill_val`.
 - Lasting spells: `%BOON` in Data.pm, `lasting`, `boon_cast`, `boon_tick` in Rules.pm; hours left in `{boon}`, applied by
   `derive`. `abilities` returns copies with the focus cost already scaled by level.
+- Classes led by Wits or Spirit have "Spells", the others "Skills": ask `casts($h)`. Spells and shots do half harm to foes that
+  are awake (`_volley`); in a fight they do full harm. That gap is intended.
+- Two blades: `derive` gives `{twin}` and `{twel}` for the off hand, `_twin` in Battle.pm strikes with it.
+- Dungeon floors: `{traps}` hidden, `{armed}` found but live, `{secret}` doors still drawn as `#`, `{chest}` lock, trap, rich;
+  all keyed `"x,y"` and optional (old saves). Odds are `find_chance`, `tinker_chance`, `force_chance` in Rules.pm; play is
+  `_notice`, `_disarm`, `_open` in Places.pm. Nothing placed on a floor may cut it in two (`t/world.t`).
+- A rogue's `{gear}{off}` may hold an item whose slot is `weapon`. Never assume `$it->{slot}` is where it goes: ask `best_slot`.
+  Every screen that shows an item uses `item_page` in Game.pm.
 - The hold picture is `hold_view` in Places.pm from `%YARD`, `@WALLS` and `%GLINT` in Data.pm, drawn through the
   `scene` option of `menu`. `hall.json` holds both the fallen and the keepers (`hall` and `keepers` in Save.pm).
 - After changing any number in fights or loot, run both tools and look at the curve.

@@ -94,7 +94,7 @@ sub market ($g, $s, $stock, $f) {
         my $cp = sub ($k) { int($CONSUM{$k}[3] * $f + .5) };
         my $ip = sub ($it) { int(item_value($it) * 1.25 * $f) };
         my @rows = ((map { { t => sprintf('%-32s %5d', "$CONSUM{$_}[0] (have " . ($h->{con}{$_} || 0) . ')', $cp->($_)), c => $cp->($_) > $h->{gold} ? 'grey' : 'white', d => [[$CONSUM{$_}[0], 'yellow'], $CONSUM{$_}[5]] } } @con),
-            (map { my $it = $_; { t => sprintf('%s %-30s %5d', item_mark($h, $it), substr(item_name($it), 0, 30), $ip->($it)), c => $ip->($it) > $h->{gold} ? 'grey' : $RARITY[ $it->{r} ][1], d => sub { [[item_name($it), $RARITY[ $it->{r} ][1]], item_lines($it), '', $g->compare($it)] } } } @$stock));
+            (map { my $it = $_; { t => sprintf('%s %-30s %5d', item_mark($h, $it), substr(item_name($it), 0, 30), $ip->($it)), c => $ip->($it) > $h->{gold} ? 'grey' : $RARITY[ $it->{r} ][1], d => sub { [$g->item_page($it)] } } } @$stock));
         $ui->clear;
         my ($i) = $ui->menu(title => "$s->{n}: buying   Gold $h->{gold}", nonum => 1, cur => $cur, items => \@rows, help => 'Enter buys. ^ better, = about even, x unusable. Esc leaves');
         return unless defined $i;
@@ -111,7 +111,7 @@ sub sell ($g) {
         return $ui->say('Selling', 'You have nothing to sell.') unless @$p;
         $ui->clear;
         my ($i, $k) = $ui->menu(title => "Selling   Gold $h->{gold}", nonum => 1, cur => $cur, keys => 'A', help => 'Enter sells, A sells all that is no better than worn. Esc', items => [map { my $it = $_;
-            { t => sprintf('%s %-30s %5d', item_mark($h, $it), substr(item_name($it), 0, 30), sell_price($h, $it)), c => $RARITY[ $it->{r} ][1], d => sub { [[item_name($it), $RARITY[ $it->{r} ][1]], item_lines($it), '', $g->compare($it)] } } } @$p]);
+            { t => sprintf('%s %-30s %5d', item_mark($h, $it), substr(item_name($it), 0, 30), sell_price($h, $it)), c => $RARITY[ $it->{r} ][1], d => sub { [$g->item_page($it)] } } } @$p]);
         return unless defined $i;
         if ($k eq 'A') {
             my @s = grep { !is_upgrade($h, $_) } @$p;
@@ -333,6 +333,7 @@ sub _floor ($g, $n) {
     $S->{dun}{f} = new_floor($theme, max(1, $lv), $n, $n == $floors, $h, $boss);
     $S->{dun}{col} = $DTHEME{$theme}{col};
     $S->{dun}{floors} = $floors;
+    $g->log('The stone sounds hollow somewhere on this floor.', 'tan') if $h->{race} eq 'dwarf' && %{ $S->{dun}{f}{secret} };
 }
 # A capital letter is a pack, a small one a lone foe, & a master.
 sub _glyph ($m) { $m->{g} eq '&' ? '&' : (grep { $_->{hp} > 0 } @{ $m->{foes} }) > 1 ? uc $m->{g} : lc $m->{g} }
@@ -346,12 +347,13 @@ sub dungeon_draw ($g, $lit) {
     my $ox = $vw >= $DW ? -int(($vw - $DW) / 2) : clamp($f->{x} - int($vw / 2), 0, $DW - $vw);
     my $oy = $vh >= $DH ? -int(($vh - $DH) / 2) : clamp($f->{y} - int($vh / 2), 0, $DH - $vh);
     $g->{view} = [$ox, $oy];
-    my %gl = ('$' => 'yellow', '~' => 'ice', '>' => 'white', '<' => 'white', '^' => 'red', 'B' => 'orange');
+    my %gl = ('$' => 'yellow', '~' => 'ice', '>' => 'white', '<' => 'white', '^' => 'red', 'B' => 'orange', '+' => 'tan');
     for my $r (0 .. $vh - 1) { for my $c (0 .. $vw - 1) {
         my ($x, $y) = ($ox + $c, $oy + $r);
         next unless d_seen($f, $x, $y);
         my $t = d_tile($f, $x, $y);
         my $on = $lit->{"$x,$y"};
+        if ($t eq '^' && !($f->{armed} || {})->{"$x,$y"}) { $ui->put($r, $c, '^', $on ? 'grey' : 'dim'); next }    # already sprung
         $ui->put($r, $c, $t, $gl{$t} || ($t eq '#' ? ($on ? $dn->{col} : 'dim') : $on ? 'white' : 'dim'), $gl{$t} ? 1 : 0);
     } }
     for my $m (@{ $f->{mon} }) {
@@ -376,7 +378,7 @@ sub dungeon_turn ($g) {
     if ($k eq 'x') { return $g->explore }
     if ($k eq '>') { return $g->walk_to(sub ($x, $y) { d_seen($f, $x, $y) && d_tile($f, $x, $y) =~ /[>B]/ }, 'You have not found the way down yet.') if d_tile($f, @$f{qw(x y)}) !~ /[>B]/; return $g->dungeon_use }
     if ($k eq '<') { return $g->walk_to(sub ($x, $y) { d_seen($f, $x, $y) && d_tile($f, $x, $y) eq '<' }, 'You cannot find the stairs.') if d_tile($f, @$f{qw(x y)}) ne '<'; return $g->dungeon_use }
-    return $g->dungeon_step(0, 0) if $k eq '.';
+    if ($k eq '.') { $g->_notice(d_light($f), 1); return $g->dungeon_step(0, 0) }
     return $g->dungeon_use if $k eq 'ENTER' || $k eq ' ';
     $g->common_key($k);
 }
@@ -388,6 +390,13 @@ sub dungeon_step ($g, $dx, $dy) {    # returns true if a longer walk should stop
     my $t = d_tile($f, $x, $y);
     return 1 if $t =~ /[# ]/;
     if (my $m = monster_at($f, $x, $y)) { $g->_clash($m, !$m->{awake}); return 1 }
+    if ($t eq '$') { $g->_open($x, $y); return 1 }
+    if ($t eq '^' && ($f->{armed} || {})->{"$x,$y"}) {
+        if ($h->{cls} eq 'rogue') { $g->_disarm($x, $y); return 1 }
+        return 1 unless $g->ui->confirm('Trap', 'There is a trap there, and you know it. Step on it anyway?');
+        delete $f->{armed}{"$x,$y"};
+        $f->{traps}{"$x,$y"} = 1;
+    }
     my $before = d_light($f);    # who was in sight before this step
     my $calm = !grep { $before->{"$_->{x},$_->{y}"} } @{ $f->{mon} };
     @$f{qw(x y)} = ($x, $y);
@@ -397,19 +406,19 @@ sub dungeon_step ($g, $dx, $dy) {    # returns true if a longer walk should stop
     if (delete $f->{traps}{"$x,$y"}) {
         _set($f, $x, $y, '^');
         $stop = 1;
-        my ($ok) = check($h, 'agi', 1);
-        if ($ok) { $g->log('A trap clicks. You are already elsewhere.', 'lime') }
-        else { my $n = int(derive($h)->{hp} * (.1 + rand .1)); $h->{hp} = max(1, $h->{hp} - $n); $g->log(pick('Darts!', 'A pit!', 'A swinging log!', 'The floor bites.') . " You lose $n health.", 'red') }
+        $g->_spring('Darts!', 'A pit!', 'A swinging log!', 'The floor bites.');
     }
-    if ($t =~ /[\$~<>B]/) {
+    if ($t =~ /[~<>B]/) {
         $stop = 1;
-        if ($t eq '$') { $g->_chest($x, $y) } elsif ($t eq 'B') { $g->dungeon_use }
+        if ($t eq 'B') { $g->dungeon_use }
         else { $g->log({ '~' => 'A fountain, faintly luminous. Enter drinks.', '<' => 'Stairs up to the daylight. Enter leaves.', '>' => 'Stairs down. Enter descends.' }->{$t}, 'grey') }
         return 1 unless $S->{dun} && $S->{dun}{f} == $f;
     }
     my $lit;
     return 1 if $g->_others_move;
     $lit = d_light($f);
+    $stop = 1 if $g->_notice($lit);
+    return 1 unless $S->{dun} && $S->{dun}{f} == $f;
     if ($calm && (my $m = first { $lit->{"$_->{x},$_->{y}"} } @{ $f->{mon} })) {
         my ($t, $w, $c) = Wyrdhearth::Battle::size_up($h, $m->{foes});
         my $how = join ', ', reach($h) ? 'a shoots' : (), far_skills($h) ? 'c casts' : ();
@@ -524,7 +533,7 @@ sub _fly ($g, $m, $ab) {    # draw the missile on its way
     my $f = $g->{S}{dun}{f};
     my ($dx, $dy) = ($m->{x} - $f->{x}, $m->{y} - $f->{y});
     my $n = max(abs $dx, abs $dy);
-    my $bow = !$ab && $g->h->{gear}{weapon}{type} =~ /bow|dagger/;
+    my $bow = !$ab && (($g->h->{gear}{weapon} || $g->h->{gear}{off} || {})->{type} || '') =~ /bow|dagger/;
     my $ch = !$bow ? '*' : abs($dx) > 2 * abs($dy) ? '-' : abs($dy) > 2 * abs($dx) ? '|' : $dx * $dy > 0 ? '\\' : '/';
     my $col = $ELCOL{ $ab && $ab->[4]{el} ? $ab->[4]{el} : derive($g->h)->{el} } || 'white';
     $col = 'pink' if !$bow && $col eq 'white';
@@ -562,15 +571,114 @@ sub _boss_down ($g, $b) {
     if ($n == 6) { my ($k) = grep { $_->{t} eq 'K' } @{ $S->{w}{sites} }; $k->{known} = 1; reveal_around($S->{w}, $k->{x}, $k->{y}, 4) }
     $g->log("You carry the $ember.", 'orange');
 }
-sub _chest ($g, $x, $y) {
+# ---------------------------------------------------------------- traps, locks and secret doors
+sub _notice ($g, $lit, $again = 0) {    # look for what is hidden nearby; true if something turned up
+    my ($h, $f) = ($g->h, $g->{S}{dun}{f});
+    my $found = 0;
+    for my $w (qw(secret traps)) { for my $k (sort keys %{ $f->{$w} || {} }) {
+        my ($x, $y) = split /,/, $k;
+        next if !$lit->{$k} || max(abs($x - $f->{x}), abs($y - $f->{y})) > ($w eq 'traps' ? 3 : $h->{race} eq 'elf' ? 8 : 5);
+        next if $f->{looked}{$k}++ && !$again;
+        next unless chance(find_chance($h, $w));
+        delete $f->{$w}{$k};
+        $found++;
+        if ($w eq 'secret') {
+            _set($f, $x, $y, '+');
+            $g->log({ elf => 'One of these stones was never part of the wall. A secret door (+)!', dwarf => 'The stone is thin here, and you know it as you know your own name. A secret door (+)!' }->{ $h->{race} } || 'A draught, where there should be none. A secret door (+)!', 'yellow');
+            next;
+        }
+        _set($f, $x, $y, '^');
+        $f->{armed}{$k} = 1;
+        $g->log('You spot a trap (^) before it spots you.', 'yellow');
+        $g->_disarm($x, $y) if $h->{cls} eq 'rogue' && !grep { $_->{awake} && $lit->{"$_->{x},$_->{y}"} } @{ $f->{mon} };
+    } }
+    return $found;
+}
+sub _spring ($g, @what) {    # a trap goes off
+    my $h = $g->h;
+    my ($ok) = check($h, 'agi', 1);
+    return $g->log('A trap clicks. You are already elsewhere.', 'lime') if $ok;
+    my $n = int(derive($h)->{hp} * (.1 + rand .1));
+    $h->{hp} = max(1, $h->{hp} - $n);
+    $g->log(pick(@what) . " You lose $n health.", 'red');
+}
+sub _disarm ($g, $x, $y) {    # rogues only
+    my ($h, $f) = ($g->h, $g->{S}{dun}{f});
+    my $p = tinker_chance($h);
+    my ($i) = $g->ui->menu(title => 'A trap', text => pick('A wire, thin as a hair, at ankle height.', 'One flagstone sits a little too proud.', 'A row of small holes in the wall, all facing you.'), items => [{ t => "Disarm it ($p%)" }, { t => 'Leave it' }]);
+    return unless defined $i && $i == 0;
+    delete $f->{armed}{"$x,$y"};
+    if (chance($p)) {
+        _set($f, $x, $y, '.');
+        $g->log('Click. It is only furniture now.', 'lime');
+        $g->xp(3 + 2 * $f->{lv});
+    } else { $g->log('Your hand slips.', 'orange'); $g->_spring('Darts!', 'A blade on a spring!', 'A puff of something green!') }
+    $g->_spend;
+}
+sub _spend ($g) {    # a turn passes on the spot; true if a fight broke out
+    my $S = $g->{S};
+    $S->{turns}++;
+    $g->pass(1, .02) if $S->{turns} % 12 == 0;
+    return $g->_others_move;
+}
+sub _din ($g) {    # noise wakes the neighbours
+    my $f = $g->{S}{dun}{f};
+    my @up = grep { !$_->{awake} && !$_->{foes}[0]{boss} && max(abs($_->{x} - $f->{x}), abs($_->{y} - $f->{y})) <= 12 && chance(60) } @{ $f->{mon} };
+    $_->{awake} = 1 for @up;
+    $g->log('Something heard that.', 'orange') if @up;
+}
+sub _open ($g, $x, $y) {    # the hero stands beside a chest
+    my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
+    my $f = $S->{dun}{f};
+    my $c = $f->{chest}{"$x,$y"} ||= {};
+    my $thief = $h->{cls} eq 'rogue';
+    $c->{shown} = 1;
+    $c->{known} = 1 if $c->{trap} && !$c->{checked}++ && chance(find_chance($h, 'traps'));
+    my $dare = 0;
+    while (1) {
+        if ($c->{trap} && $c->{known} && !$dare) {
+            my $p = tinker_chance($h);
+            my @o = (($thief ? ["Disarm it ($p%)", 'try'] : ()), ['Open it and hope', 'dare'], ['Leave it', 'leave']);
+            my ($i) = $ui->menu(title => 'A trapped chest', text => 'There is a needle beside the hinge, and it is not there for sewing.', items => [map { { t => $_->[0] } } @o]);
+            return if !defined $i || $o[$i][1] eq 'leave';
+            if ($o[$i][1] eq 'dare') { $dare = 1; next }
+            delete $c->{trap};
+            if (chance($p)) { $g->log('The needle comes out clean.', 'lime'); $g->xp(3 + 2 * $f->{lv}) }
+            else { $g->log('Your hand slips.', 'orange'); $g->_spring('A needle in the thumb!', 'A puff of something green!') }
+        } elsif ($c->{lock}) {
+            my $p = $thief ? tinker_chance($h) : force_chance($h);
+            my ($i) = $ui->menu(title => 'A locked chest', text => $thief ? 'You have picks for this.' : 'You have no picks, and no idea how to use them. You do have a boot. It will be loud, and something inside may break.',
+                items => [{ t => ($thief ? 'Pick the lock' : 'Force it open') . " ($p%)" }, { t => 'Leave it' }]);
+            return unless defined $i && $i == 0;
+            my $ok = chance($p);
+            if ($ok) { delete $c->{lock}; $c->{smashed} = 1 unless $thief }
+            if ($thief) { $g->log($ok ? 'The lock gives up quietly.' : 'The pick slips. The lock is smug about it.', $ok ? 'lime' : 'grey'); $g->xp(2 + $f->{lv}) if $ok }
+            else {
+                my $n = $ok ? 0 : max(1, int(derive($h)->{hp} * .03));
+                $h->{hp} = max(1, $h->{hp} - $n);
+                $g->log($ok ? 'The lid comes off, along with most of one side.' : "The chest wins this round. You lose $n health.", $ok ? 'lime' : 'orange');
+                $g->_din;
+            }
+        } else {
+            $g->_spring('A needle in the thumb!', 'Darts from the lid!', 'A puff of something green!') if delete $c->{trap};
+            delete $f->{chest}{"$x,$y"};
+            $g->_chest($x, $y, %$c);
+            $g->_spend;
+            return;
+        }
+        return if $g->_spend || !$S->{dun} || $S->{dun}{f} != $f;
+    }
+}
+sub _chest ($g, $x, $y, %o) {    # what is inside. rich: a hidden one; smashed: opened by force
     my ($S, $h) = ($g->{S}, $g->h);
     my $f = $S->{dun}{f};
     _set($f, $x, $y, '.');
-    my $gold = int((8 + 6 * $f->{lv}) * (.6 + rand .8) * (1 + derive($h)->{gold} / 100));
+    my $gold = int((8 + 6 * $f->{lv}) * (.6 + rand .8) * (1 + derive($h)->{gold} / 100) * ($o{rich} ? 1.6 : 1));
     $h->{gold} += $gold;
     $g->log("The chest holds $gold gold.", 'yellow');
-    if (chance(35)) { my $c = weighted({ ($f->{lv} > 12 ? 'heal3' : $f->{lv} > 6 ? 'heal2' : 'heal1') => 5, focus => 3, bomb => 2, recall => 1, (has_party($h) ? (band => 2) : ()) }); add_con($h, $c); $g->log("Also: $CONSUM{$c}[0].", 'lime') }
-    $g->loot(make_item($f->{lv}, max(1, roll_rarity($f->{lv}, 25)), hero => $h)) if chance(60);
+    if ($o{smashed} && chance(25)) { $g->log('Something in there was glass.', 'grey') }
+    elsif (chance($o{rich} ? 70 : 35)) { my $c = weighted({ ($f->{lv} > 12 ? 'heal3' : $f->{lv} > 6 ? 'heal2' : 'heal1') => 5, focus => 3, bomb => 2, recall => 1, (has_party($h) ? (band => 2) : ()) }); add_con($h, $c); $g->log("Also: $CONSUM{$c}[0].", 'lime') }
+    $g->loot(make_item($f->{lv}, max($o{rich} ? 2 : 1, roll_rarity($f->{lv}, $o{rich} ? 45 : 25)), hero => $h)) if $o{rich} || chance(60);
 }
 sub dungeon_use ($g) {
     my ($S, $h, $ui) = ($g->{S}, $g->h, $g->ui);
@@ -594,11 +702,18 @@ sub dungeon_use ($g) {
         if ($ui->confirm('Leave', 'There is nothing more to fear here. Return to the surface?')) { $S->{dun} = undef; $S->{calm} = 4 }
         $g->store;
     }
-    else { $g->log('Nothing here to use.', 'grey') }
+    else {    # something within arm's reach?
+        for my $dy (-1 .. 1) { for my $dx (-1 .. 1) {
+            my ($x, $y) = ($f->{x} + $dx, $f->{y} + $dy);
+            return $g->_open($x, $y) if d_tile($f, $x, $y) eq '$' && !monster_at($f, $x, $y);
+            return $g->_disarm($x, $y) if $h->{cls} eq 'rogue' && ($f->{armed} || {})->{"$x,$y"};
+        } }
+        $g->log('Nothing here to use.', 'grey');
+    }
 }
 sub _walk ($g, $goal) {    # follow a path until something interrupts; true if it moved
     my $f = $g->{S}{dun}{f};
-    my $open = sub ($x, $y) { d_seen($f, $x, $y) && d_tile($f, $x, $y) !~ /[# ^]/ && !monster_at($f, $x, $y) };
+    my $open = sub ($x, $y) { d_seen($f, $x, $y) && d_tile($f, $x, $y) !~ /[# ^\$]/ && !monster_at($f, $x, $y) };
     my $p = bfs_path(@$f{qw(x y)}, $goal, $open, $Wyrdhearth::World::DW, $Wyrdhearth::World::DH) or return 0;
     for my $c (@$p) {
         my $stop = $g->dungeon_step($c->[0] - $f->{x}, $c->[1] - $f->{y});
@@ -615,18 +730,32 @@ sub explore ($g) {
     if (my $m = first { $lit->{"$_->{x},$_->{y}"} && $_->{awake} } @{ $f->{mon} }) {    # company: go and meet it
         return $g->_walk(sub ($x, $y) { $x == $m->{x} && $y == $m->{y} });
     }
-    my $edge = sub ($x, $y) {    # a chest, or seen floor next to something unseen
-        return 0 unless d_seen($f, $x, $y);
+    my $box = $f->{chest} ||= {};
+    for my $y (0 .. $#{ $f->{map} }) { my $x = -1; $box->{"$x,$y"} ||= {} while ($x = index $f->{map}[$y], '$', $x + 1) >= 0 }
+    my %skip;    # chests in sight that no path leads to yet
+    my $chest = sub { first { my ($x, $y) = split /,/; !$skip{$_} && !$box->{$_}{shown} && d_seen($f, $x, $y) } sort keys %$box };
+    my $edge = sub ($x, $y) {    # seen floor next to something unseen. A chest in sight comes first
+        return 0 if !d_seen($f, $x, $y) || $chest->();
         my $t = d_tile($f, $x, $y);
-        return 1 if $t eq '$';
-        return 0 if $t =~ /[# ^]/ || monster_at($f, $x, $y);
+        return 0 if $t =~ /[# ^\$]/ || monster_at($f, $x, $y);
         for my $d ([0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]) { my ($a, $b) = ($x + $d->[0], $y + $d->[1]); return 1 if !d_seen($f, $a, $b) && d_tile($f, $a, $b) ne ' ' }
         return 0;
     };
     for (1 .. 200) {
+        if (my $k = $chest->()) {    # stop beside it, and say so once
+            my ($x, $y) = split /,/, $k;
+            my $by = sub ($p, $q) { max(abs($p - $x), abs($q - $y)) == 1 && d_seen($f, $p, $q) && d_tile($f, $p, $q) !~ /[# ^\$]/ && !monster_at($f, $p, $q) };
+            my $near = sub { max(abs($f->{x} - $x), abs($f->{y} - $y)) == 1 };
+            my $r = $near->() || $g->_walk($by);
+            return if $r == 2 && !$near->();
+            if ($near->()) { $box->{$k}{shown} = 1; return $g->log('A chest ($). Step onto it or press Enter to open it; x walks on.', 'yellow') }
+            $skip{$k} = 1 unless $r;
+            next;
+        }
         my $r = $g->_walk($edge);
         return if $r == 2;
         next if $r;
+        $g->log('You are leaving a chest behind ($).', 'tan') if grep { my ($x, $y) = split /,/; d_seen($f, $x, $y) } keys %$box;
         return $g->log(@{ $f->{mon} } && !$f->{last} ? 'Explored, except where something is sleeping. > goes to the stairs.' : 'There is nothing left to explore here. > goes on.', 'grey');
     }
 }
@@ -805,7 +934,7 @@ sub _stash ($g, $k) {    # gold and gear kept at home, safe from raiders and fro
     my $cur = 0;
     while (1) {
         my $sg = $k->{gold} || 0;
-        my $row = sub ($verb, $it) { { t => "$verb " . item_name($it), c => $RARITY[ $it->{r} ][1], d => sub { [[item_name($it), $RARITY[ $it->{r} ][1]], item_lines($it), '', $g->compare($it)] } } };
+        my $row = sub ($verb, $it) { { t => "$verb " . item_name($it), c => $RARITY[ $it->{r} ][1], d => sub { [$g->item_page($it)] } } };
         my $safe = ['Gold in the stash is safe. Raiders only find the coffer, and dying only costs you gold you carry.', 'tan'];
         my @r = ({ t => 'Put gold in', off => $h->{gold} < 1, c => 'yellow', d => ["You carry $h->{gold}.", "In the stash: $sg.", '', $safe] },
             { t => 'Take gold out', off => $sg < 1, c => 'yellow', d => ["In the stash: $sg.", "You carry $h->{gold}.", '', $safe] },

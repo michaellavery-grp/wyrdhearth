@@ -135,6 +135,12 @@ sub _strike ($bt, $f, $a, $verb) {    # the hero hits one foe; $a holds the effe
     _status($bt, $f, ['burn', 12, 3], $d->{power} * .25) if $h->{race} eq 'emberkin';
     return $dmg;
 }
+sub _twin ($bt, $f) {    # the blade in the off hand follows; if the foe is down it finds another
+    my $d = $bt->{d};
+    return unless $d->{twin};
+    ($f) = $bt->living if $f->{hp} <= 0;
+    _strike($bt, $f, { mul => $d->{twin} / $d->{power}, el => $d->{twel} }, 'Your off hand hits') if $f;
+}
 sub _heal ($bt, $n) { my $h = $bt->{h}; my $o = $h->{hp}; $h->{hp} = min($bt->{d}{hp}, int($h->{hp} + $n)); $h->{hp} - $o }
 
 # One player action, then everyone else. action: attack|skill|item|defend|flee
@@ -144,7 +150,7 @@ sub act ($bt, $kind, %o) {
     my @alive = $bt->living;
     my $f = $o{target} && $o{target}{hp} > 0 ? $o{target} : $alive[0];
     delete $_->{flash} for @{ $bt->{foes} };
-    if ($kind eq 'attack') { _strike($bt, $f, {}, 'You hit') }
+    if ($kind eq 'attack') { _strike($bt, $f, {}, 'You hit'); $bt->_twin($f) }
     elsif ($kind eq 'skill') {
         my (undef, $n, $cost, $t, $a) = @{ $o{ab} };
         return '' if $h->{fp} < $cost;
@@ -162,7 +168,7 @@ sub act ($bt, $kind, %o) {
             $bt->{ward} = int($d->{hp} * .22 + $d->{power} * .5) if $s eq 'ward';
             $bt->{st}{$s} = [$turns + 1, int($d->{hp} * .07) + 1];
         }
-        if ($a->{mul}) { _strike($bt, $_, $a, 'It hits') for $t eq 'all' ? @alive : $f }
+        if ($a->{mul}) { _strike($bt, $_, $a, 'It hits') for $t eq 'all' ? @alive : $f; $bt->_twin($f) if $t eq 'one' }
     }
     elsif ($kind eq 'item') {
         my $k = $o{con};

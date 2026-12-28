@@ -19,7 +19,7 @@ sub hero {
     $h->{gold} = 500 * $lv;
     $h->{pet} = new_pet($h, pick(sort keys %PET)) if $lv > 2 && chance(60);
     while ($h->{lvl} < $lv) { $h->{lvl}++; $h->{attr}{ $CLASS{$cls}{key} }++; if ($h->{lvl} == $CALLING_LEVEL) { $h->{ret} = { n => 5, xp => 20 } }
-        for (1 .. 4) { my $it = make_item($h->{lvl}, roll_rarity($h->{lvl}), hero => $h); $h->{gear}{ $it->{slot} } = $it if is_upgrade($h, $it) } }
+        for (1 .. 4) { my $it = make_item($h->{lvl}, roll_rarity($h->{lvl}), hero => $h); $h->{gear}{ best_slot($h, $it) } = $it if is_upgrade($h, $it) } }
     $g->{S}{ms}{$_} = 1 for grep { $_ <= $lv } $GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL;
     my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)};
     return $h;

@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use Exporter 'import';
 our @EXPORT = qw(@ATTR %ATTR_NAME %RACE @RACES %CLASS @CLASSES %CALLING %STYLE @RANKS
-    %BIOME @BIOMES %MONSTER %WARDEN %FAMILY @PREFIX %ART @RARITY %WEAPON %REACH @WT %SLOT_NAME @SLOTS
+    %BIOME @BIOMES %MONSTER %WARDEN %FAMILY @PREFIX %ART @RARITY %WEAPON %REACH @WT %SLOT_NAME %WORN @SLOTS
     %ARMOUR_BASE %AFFIX %WORTH @UNIQUE %RELIC %GARB %CONSUM @EVENTS %HOLD @HOLDS %ROOM @ROOMS %YARD @WALLS %GLINT
     %HAUL %DTHEME @EXPED %STATUS %PET %PET_FROM %PET_ART @PET_NAME @PET_LOOK @BOND %SKILL @SKILL_AT %SKILL_FROM %RISE %BOON);
 
@@ -20,10 +20,10 @@ our %RACE = (
         perk => 'Restless: +10% experience, +1 follower',
         d => 'Short-lived, stubborn, everywhere. They light a new hearth before the old one is cold.' },
     elf      => { n => 'Elf', mod => { agi => 2, vig => -1 },
-        perk => 'Far-sighted: +2 sight, +5% critical',
+        perk => 'Far-sighted: +2 sight, +5% critical, sees secret doors',
         d => 'They remember when the stars were closer, and are quietly smug about it.' },
     dwarf    => { n => 'Dwarf', mod => { vig => 2, agi => -1 },
-        perk => 'Stone-blooded: +15% armour, poison cannot hold',
+        perk => 'Stone-blooded: +15% armour, no poison, senses hidden doors',
         d => 'Born under a mountain, will die under a mountain, would like a drink in between.' },
     orc      => { n => 'Orc', mod => { mig => 2, wit => -1 },
         perk => 'Red Fury: +25% damage below half health',
@@ -76,7 +76,7 @@ our %CLASS = (
         [16, 'Heartseeker', 17, 'one', { mul => 3.4 }, 'There is only one arrow.']] },
     rogue => { n => 'Rogue', key => 'agi', hp => 26, hpl => 8, fp => 12, fpl => 3, arm => 1, shield => 0,
         weap => [qw(dagger sword)], start => 'dagger', hold => 'manor', style => 'ambush', join => 'hire',
-        d => 'Knives, locks and exits. Fragile, fast, and rarely fair.', ab => [
+        d => 'Knives, locks and exits. Fragile, fast, and rarely fair. Finds and disarms traps, picks locks, and from level 3 fights with two blades.', ab => [
         [1, 'Backstab', 4, 'one', { mul => 1.7 }, 'Kidneys are a weak point.'],
         [3, 'Smoke', 5, 'self', { self => ['evade', 3] }, 'Much harder to hit for 3 turns.'],
         [5, 'Lacerate', 7, 'one', { mul => 1.2, fx => ['bleed', 100, 4] }, 'A wound that keeps working.'],
@@ -417,6 +417,8 @@ our %STATUS = (
 our @RARITY = (['Common', 'white', 1, 0, 0, 1], ['Fine', 'lime', 1.08, 1, 1, 1.8], ['Magic', 'ice', 1.15, 2, 2, 3.2],
     ['Rare', 'yellow', 1.22, 2, 3, 6], ['Epic', 'purple', 1.30, 3, 4, 11], ['Legendary', 'orange', 1.40, 4, 5, 22]);
 our @SLOTS = qw(weapon off head body hands feet cloak neck ring);
+our %WORN = (weapon => 'Wielded in the main hand', off => 'Held in the off hand', head => 'Worn on the head', body => 'Worn on the body', hands => 'Worn on the hands',
+    feet => 'Worn on the feet', cloak => 'Worn over the shoulders', neck => 'Worn around the neck', ring => 'Worn on a finger');
 our %SLOT_NAME = (weapon => 'Weapon', off => 'Off hand', head => 'Head', body => 'Body', hands => 'Hands',
     feet => 'Feet', cloak => 'Cloak', neck => 'Neck', ring => 'Ring');
 # weapon type => [names, damage x, crit bonus]

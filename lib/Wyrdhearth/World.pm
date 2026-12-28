@@ -228,8 +228,9 @@ sub add_rift ($w, $lv) {    # a new dungeon opens somewhere suited to the hero's
 }
 
 # ------------------------------------------------------------ dungeon floors
-# Tiles: ' ' rock, '#' wall, '.' floor, '+' door, '<' up, '>' down, '$' chest, '~' fountain, '^' trap
-# (hidden traps are kept in {traps}), 'B' boss's hoard.
+# Tiles: ' ' rock, '#' wall, '.' floor, '+' door, '<' up, '>' down, '$' chest, '~' fountain, '^' trap, 'B' boss's hoard.
+# Kept by "x,y": {traps} hidden, {armed} found but live, {secret} doors that still look like wall,
+# {chest} => { lock, trap, rich }. Only a secret door leads into its vault.
 our ($DW, $DH) = (66, 30);
 sub new_floor ($theme, $lv, $n, $last, $h, $boss = undef) {
     my @g = map { [(' ') x $DW] } 1 .. $DH;
@@ -252,19 +253,61 @@ sub new_floor ($theme, $lv, $n, $last, $h, $boss = undef) {
     };
     $dig->($r[$_ - 1], $r[$_]) for 1 .. $#r;
     $dig->(pick(@r), pick(@r)) for 1 .. 2;
+    my (%secret, @vault);
+    for (1 .. 2) { next unless chance(50); for (1 .. 150) {    # a room nothing else touches, behind a door in some wall
+        my ($x, $y) = (1 + int rand($DW - 2), 1 + int rand($DH - 2));
+        next unless $g[$y][$x] eq '.';
+        my ($dx, $dy) = @{ pick([1, 0], [-1, 0], [0, 1], [0, -1]) };
+        my ($w, $hh, $len) = (3 + int rand 4, 2 + int rand 3, 1 + int rand 3);
+        my ($ex, $ey) = ($x + $dx * ($len + 2), $y + $dy * ($len + 2));    # where the passage enters it
+        my $rx = $dx > 0 ? $ex : $dx < 0 ? $ex - $w + 1 : $ex - int rand $w;
+        my $ry = $dy > 0 ? $ey : $dy < 0 ? $ey - $hh + 1 : $ey - int rand $hh;
+        next if min($rx, $x + 2 * $dx) < 1 || min($ry, $y + 2 * $dy) < 1 || max($rx + $w, $x + 2 * $dx + 1) >= $DW || max($ry + $hh, $y + 2 * $dy + 1) >= $DH;
+        next if $g[ $y + $dy ][ $x + $dx ] ne ' ';
+        my @room = map { my $q = $_; map { [$_, $q] } $rx .. $rx + $w - 1 } $ry .. $ry + $hh - 1;
+        my @c = (@room, map { [$x + $dx * ($_ + 1), $y + $dy * ($_ + 1)] } 1 .. $len);
+        next if grep { my $c = $_; grep { ($g[ $c->[1] + $_->[1] ][ $c->[0] + $_->[0] ] // ' ') ne ' ' } [0, 0], @DIR } @c;
+        $g[ $_->[1] ][ $_->[0] ] = '.' for @c;
+        $secret{ ($x + $dx) . ',' . ($y + $dy) } = 1;
+        push @vault, [grep { $_->[0] != $ex || $_->[1] != $ey } @room];
+        last;
+    } }
     for my $y (0 .. $DH - 1) { for my $x (0 .. $DW - 1) {
         next unless $g[$y][$x] eq ' ';
         $g[$y][$x] = '#' if grep { my ($a, $b) = ($x + $_->[0], $y + $_->[1]); $a >= 0 && $b >= 0 && $a < $DW && $b < $DH && $g[$b][$a] eq '.' } @DIR;
     } }
     my $spot = sub ($r) { for (1 .. 50) { my ($x, $y) = ($r->{x} + int rand $r->{w}, $r->{y} + int rand $r->{h}); return ($x, $y) if $g[$y][$x] eq '.' } return ($r->{cx}, $r->{cy}) };
-    my $f = { n => $n, lv => $lv, last => $last ? 1 : 0, mon => [], traps => {}, x => $r[0]{cx}, y => $r[0]{cy} };
+    my $f = { n => $n, lv => $lv, last => $last ? 1 : 0, mon => [], traps => {}, secret => \%secret, chest => {}, x => $r[0]{cx}, y => $r[0]{cy} };
     $g[ $r[0]{cy} ][ $r[0]{cx} ] = '<';
     my $end = (sort { abs($b->{cx} - $r[0]{cx}) + 2 * abs($b->{cy} - $r[0]{cy}) <=> abs($a->{cx} - $r[0]{cx}) + 2 * abs($a->{cy} - $r[0]{cy}) } @r[1 .. $#r])[0];
     $g[ $end->{cy} ][ $end->{cx} ] = $last ? 'B' : '>';
     my @mid = grep { $_ != $r[0] } @r;
-    for (1 .. 2 + int rand 2) { my ($x, $y) = $spot->(pick(@mid)); $g[$y][$x] = '$' if $g[$y][$x] eq '.' }
+    # Chests and traps are walked around, so none may cut off a part of the floor.
+    my $walk = sub {
+        my %on = ("$r[0]{cx},$r[0]{cy}" => 1);
+        my @q = ([$r[0]{cx}, $r[0]{cy}]);
+        while (my $c = shift @q) { for (@DIR) { my ($p, $q) = ($c->[0] + $_->[0], $c->[1] + $_->[1]); next if $on{"$p,$q"} || $f->{traps}{"$p,$q"} || $g[$q][$p] =~ /[# \$]/; $on{"$p,$q"} = 1; push @q, [$p, $q] } }
+        return scalar keys %on;
+    };
+    my $free = $walk->();
+    my $clear = sub { my $n = $walk->(); return 0 if $n != $free - 1; $free = $n; return 1 };
+    for (1 .. 2 + int rand 2) {
+        my ($x, $y) = $spot->(pick(@mid));
+        next unless $g[$y][$x] eq '.';
+        $g[$y][$x] = '$';
+        if ($clear->()) { $f->{chest}{"$x,$y"} = { lock => chance(40) ? 1 : 0, trap => chance(25) ? 1 : 0 } } else { $g[$y][$x] = '.' }
+    }
+    for my $v (@vault) {
+        my ($x, $y) = @{ pick(@$v) };
+        $g[$y][$x] = '$';
+        $f->{chest}{"$x,$y"} = { lock => chance(55) ? 1 : 0, trap => chance(40) ? 1 : 0, rich => 1 };
+        next unless chance(35);
+        my ($c) = grep { $_->[0] != $x || $_->[1] != $y } shuffle @$v;
+        my $foes = Wyrdhearth::Battle::random_foes(pick(@{ $DTHEME{$theme}{pool} }), $lv, Wyrdhearth::Battle::group_size($h, $lv));
+        push @{ $f->{mon} }, { x => $c->[0], y => $c->[1], g => uc substr($foes->[0]{fam}, 0, 1), foes => $foes, awake => 0 };
+    }
     if (chance(45)) { my ($x, $y) = $spot->(pick(@mid)); $g[$y][$x] = '~' if $g[$y][$x] eq '.' }
-    for (1 .. 2 + int rand 3) { my ($x, $y) = $spot->(pick(@mid)); $f->{traps}{"$x,$y"} = 1 if $g[$y][$x] eq '.' }
+    for (1 .. 2 + int rand 3) { my ($x, $y) = $spot->(pick(@mid)); next if $g[$y][$x] ne '.' || $f->{traps}{"$x,$y"}; $f->{traps}{"$x,$y"} = 1; delete $f->{traps}{"$x,$y"} unless $clear->() }
     my %used;
     for my $r (@mid) {
         next unless $r == $end || chance(68);

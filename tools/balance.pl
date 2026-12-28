@@ -12,7 +12,7 @@ sub hero {
     $h->{attr}{ $CLASS{$cls}{key} } += 3;
     for my $l (2 .. $lv) {
         $h->{lvl} = $l; raise_attr($h, $l % 3 ? $CLASS{$cls}{key} : 'vig');
-        for (1 .. 5) { my $it = make_item($l, roll_rarity($l), hero => $h); $h->{gear}{ $it->{slot} } = $it if is_upgrade($h, $it) }
+        for (1 .. 5) { my $it = make_item($l, roll_rarity($l), hero => $h); $h->{gear}{ best_slot($h, $it) } = $it if is_upgrade($h, $it) }
         $h->{gear}{body} = make_garb($h) if $l == $GARB_LEVEL;
         $h->{gear}{weapon} = make_relic($h) if $l == $RELIC_LEVEL;
     }

@@ -48,7 +48,7 @@ sub run ($g, $foes, %o) {
                 $did = $bt->act('item', con => $k[$i]) if defined $i;
             }
         }
-        elsif ($k eq '?') { $ui->say('In a fight', ['a or Enter  attack the marked foe', '1-6, c or s  use a skill', 'd           defend: half damage, gather focus', 'i           use an item', 'o           order your followers', 'v           study the marked foe', 'f           flee', 'left/right  choose a foe']) }
+        elsif ($k eq '?') { $ui->say('In a fight', ['a or Enter  attack the marked foe', '1-6, c or s  use a skill or spell', 'd           defend: half damage, gather focus', 'i           use an item', 'o           order your followers', 'v           study the marked foe', 'f           flee', 'left/right  choose a foe']) }
         $seen = $before if $did;
         if ($did && $g->{pause}) { draw($g, $bt, $tgt, $seen, 1); $ui->key(70) if $bt->{flash} || grep { $_->{flash} } @$foes }
         $bt->{flash} = 0;
@@ -66,7 +66,7 @@ sub run ($g, $foes, %o) {
 }
 sub choose ($g, @ab) {
     my $h = $g->h;
-    my ($i) = $g->ui->menu(title => 'Skills', items => [map { { t => sprintf('%-18s %2d', $_->[1], $_->[2]), c => $_->[2] > $h->{fp} ? 'grey' : 'white', d => [[$_->[1], 'yellow'], $_->[5], '', "Costs $_->[2] focus (you have $h->{fp}).",
+    my ($i) = $g->ui->menu(title => casts($h) ? 'Spells' : 'Skills', items => [map { { t => sprintf('%-18s %2d', $_->[1], $_->[2]), c => $_->[2] > $h->{fp} ? 'grey' : 'white', d => [[$_->[1], 'yellow'], $_->[5], '', "Costs $_->[2] focus (you have $h->{fp}).",
         ($_->[4]{mul} ? sprintf('%s for %d%% damage%s.', $_->[3] eq 'all' ? 'All foes' : 'One foe', 100 * $_->[4]{mul}, $_->[4]{el} ? " ($_->[4]{el})" : '') : ()),
         ($_->[4]{boon} ? do { my $b = $_->[4]{boon}; (["Lasts $BOON{$b}{h} hours.", 'ice'], ucfirst(boon_text($h, $b)) . '.', $h->{boon}{$b} ? ["Now: $h->{boon}{$b} hours left.", 'yellow'] : ()) } : ())] } } @ab]);
     return defined $i ? $ab[$i] : undef;
@@ -133,7 +133,7 @@ sub draw ($g, $bt, $tgt, $seen, $flash = 0) {
     my $i = 0;
     for (abilities($h)) { $i++; my $t = "$i $_->[1]($_->[2])  "; last if length($sk . $t) > $C - 2; $sk .= $t }
     $ui->put($y + 4, 1, $sk, 'ice');
-    $ui->put($y + 5, 1, substr('a attack  c cast/skills  d defend  i item  ' . ($h->{ret} ? 'o orders  ' : '') . 'v study  f flee  <- -> target', 0, $C - 2), 'white');
+    $ui->put($y + 5, 1, substr('a attack  c ' . (casts($bt->{h}) ? 'spells' : 'skills') . '  d defend  i item  ' . ($h->{ret} ? 'o orders  ' : '') . 'v study  f flee  <- -> target', 0, $C - 2), 'white');
     $ui->flush;
 }
 1;

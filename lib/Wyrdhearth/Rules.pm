@@ -13,7 +13,7 @@ our $MAX_LEVEL = 20;
 our $PET_LEVEL = 3;
 our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 
-our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest lasting boon_cast boon_tick boon_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
+our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest best_slot off_hand casts find_chance tinker_chance force_chance lasting boon_cast boon_tick boon_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
     make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
@@ -73,12 +73,14 @@ sub derive ($h) {
     my %d = map { $_ => 0 } keys %AFFIX;
     $d{$_} = $h->{attr}{$_} for @ATTR;
     my ($wdmg, $arm, $el) = (3 + $l * .5, 0, 'phys');
-    for my $it (values %{ $h->{gear} }) {
-        next unless $it;
+    my ($twin, $twel) = (0, 'phys');    # a second blade in the off hand
+    for my $s (sort keys %{ $h->{gear} }) {
+        my $it = $h->{gear}{$s} or next;
         my $plus = 1 + .06 * ($it->{plus} || 0);
         $d{$_} += $it->{b}{$_} for keys %{ $it->{b} };
         $arm += ($it->{arm} || 0) * $plus;
-        ($wdmg, $el) = ($it->{dmg} * $plus, $it->{el} || 'phys') if $it->{slot} eq 'weapon';
+        ($wdmg, $el) = ($it->{dmg} * $plus, $it->{el} || 'phys') if $s eq 'weapon';
+        ($twin, $twel) = ($it->{dmg} * $plus, $it->{el} || 'phys') if $s eq 'off' && $it->{dmg};
     }
     if (my $k = $h->{hold}) {
         my $b = $HOLD{ $k->{type} }{b};
@@ -103,6 +105,7 @@ sub derive ($h) {
     $d{fp} = max(4, int($d{fp} + $c->{fp} + ($l - 1) * $c->{fpl} + mod(max($d{spi}, $d{wit})) * (1 + $l / 4)));
     $d{arm} = int(($d{arm} + $arm) * ($race eq 'dwarf' ? 1.15 : 1));
     $d{power} = max(3, ($wdmg + $km * 1.5 + $l * .8) * (1 + $d{pow} / 100));
+    @d{qw(twin twel)} = ($twin * .4 * (1 + $d{pow} / 100), $twel);
     my $wt = $h->{gear}{weapon};
     $d{crit} = clamp($d{crit} + 5 + mod($d{agi}) + ($wt && $WEAPON{ $wt->{type} } ? $WEAPON{ $wt->{type} }[2] : 0), 1, 60);
     $d{dodge} = clamp($d{dodge} + 4 + mod($d{agi}) * 1.5, 0, 45);
@@ -133,8 +136,18 @@ sub boon_text ($h, $k) {
     return join(', ', map { sprintf $w{$_}, $b->{$_}[0] + $b->{$_}[1] * $h->{lvl} } sort keys %$b);
 }
 # How far the weapon in hand can strike, or 0. Dungeon map only.
-sub reach ($h) { my $w = $h->{gear}{weapon}; $w ? $REACH{ $w->{type} } || 0 : 0 }
+sub reach ($h) { max(0, map { $REACH{ $_->{type} } || 0 } grep { $_ && $_->{type} } @{ $h->{gear} }{qw(weapon off)}) }
 sub far_skills ($h) { $CLASS{ $h->{cls} }{far} ? grep { $_->[4]{mul} } abilities($h) : () }
+sub casts ($h) { $CLASS{ $h->{cls} }{key} =~ /wit|spi/ ? 1 : 0 }    # calls its skills spells
+# Dungeon craft, in percent. what: traps or secret (doors). One roll for each thing, and more for waiting.
+sub find_chance ($h, $what) {
+    my ($r, $l, $thief) = ($h->{race}, $h->{lvl}, $h->{cls} eq 'rogue');
+    my $kin = $what eq 'secret' ? { elf => 90, dwarf => 70 }->{$r} || 10 : { dwarf => 35, elf => 25 }->{$r} || 10;
+    my $n = $thief ? max($kin, $what eq 'secret' ? 60 + $l : 75 + $l) + ($kin > 10 ? 10 : 0) : $kin;
+    return min(98, $n);
+}
+sub tinker_chance ($h) { clamp(62 + 2 * $h->{lvl} + 4 * mod(derive($h)->{agi}), 30, 97) }    # rogues: traps and locks
+sub force_chance ($h) { clamp(30 + $h->{lvl} + 7 * mod(derive($h)->{mig}), 15, 90) }    # everyone else: locks
 sub mending ($h) { grep { $_->[4]{heal} && !$_->[4]{mul} } abilities($h) }
 # Archers and spellcasters begin a fight in the open before every foe has closed in.
 sub opens_far ($h) { reach($h) >= 7 || $CLASS{ $h->{cls} }{far} ? 1 : 0 }
@@ -248,6 +261,7 @@ sub item_name ($it) { $it->{n} . ($it->{plus} ? " +$it->{plus}" : '') }
 sub item_lines ($it) {
     my @l = ("$RARITY[$it->{r}][0] " . ($it->{slot} eq 'weapon' ? $it->{type} : $it->{slot} =~ /cloak|neck|ring/ ? lc $SLOT_NAME{ $it->{slot} }
         : $it->{slot} eq 'off' ? ($it->{wt} ? 'shield' : 'charm') : "$WT[$it->{wt}][0] " . lc $SLOT_NAME{ $it->{slot} }) . ", level $it->{lv}");
+    push @l, $WORN{ $it->{slot} } . (_light_blade($it) ? ' (rogues: either hand)' : '');
     my $p = 1 + .06 * $it->{plus};
     push @l, sprintf('Damage %.0f%s', $it->{dmg} * $p, $it->{el} && $it->{el} ne 'phys' ? " ($it->{el})" : '') if $it->{dmg};
     if ($it->{dmg} && $it->{el} && $it->{el} ne 'phys') {
@@ -277,12 +291,19 @@ sub can_use ($h, $it) {
     return !$it->{wt} || $c->{shield} if $it->{slot} eq 'off';
     return $it->{wt} <= $c->{arm};
 }
-sub equip ($h, $i) {    # wear pack item $i; the old piece goes back to the pack
+sub _light_blade ($it) { $it->{slot} eq 'weapon' && ($it->{type} eq 'dagger' || ($it->{type} eq 'sword' && $it->{n} =~ /shortsword/i)) }
+sub off_hand ($h, $it) { $h->{cls} eq 'rogue' && $h->{lvl} >= 3 && _light_blade($it) }    # may it go in the off hand?
+sub best_slot ($h, $it) {    # where this would do most good
+    return $it->{slot} unless $h->{gear}{weapon} && off_hand($h, $it);
+    return item_score($h, $it, 'off') > item_score($h, $it, 'weapon') ? 'off' : 'weapon';
+}
+sub equip ($h, $i, $slot = undef) {    # wear pack item $i; the old piece goes back to the pack
     my $it = $h->{pack}[$i];
     return 0 unless $it && can_use($h, $it);
     splice @{ $h->{pack} }, $i, 1;
-    my $old = $h->{gear}{ $it->{slot} };
-    $h->{gear}{ $it->{slot} } = $it;
+    $slot ||= best_slot($h, $it);
+    my $old = $h->{gear}{$slot};
+    $h->{gear}{$slot} = $it;
     push @{ $h->{pack} }, $old if $old;
     _cap($h);
     return 1;
@@ -305,10 +326,10 @@ sub _el_avg ($el) {
 }
 # One number for comparing gear: offence x staying power with the item worn.
 # The weights were checked against simulated fights: see tools/worth.pl.
-sub item_score ($h, $it, $slot = $it->{slot}) {
+sub item_score ($h, $it, $slot = best_slot($h, $it)) {
     my %t = (%$h, gear => { %{ $h->{gear} }, $slot => $it });
     my $d = derive(\%t);
-    my $off = $d->{power} * (1 + $d->{crit} / 130) * (1 + $d->{leech} / 60);
+    my $off = ($d->{power} + .65 * $d->{twin}) * (1 + $d->{crit} / 130) * (1 + $d->{leech} / 60);
     # The weapon's element matters less to those whose best attack brings its own.
     my ($top) = sort { $b->[4]{mul} <=> $a->[4]{mul} } grep { $_->[4]{mul} } abilities($h);
     $off *= 1 + (_el_avg($d->{el}) - 1) * ($top && $top->[4]{el} ? .15 : 1);
@@ -317,9 +338,9 @@ sub item_score ($h, $it, $slot = $it->{slot}) {
     return sqrt($off * $def) * (1 + $d->{fp} / 1500) * (1 + ($d->{xp} + $d->{gold}) / 2000);
 }
 # How much stronger, in percent, the hero would be with this item in place of the worn one.
-sub item_gain ($h, $it) { 100 * (item_score($h, $it) / item_score($h, $h->{gear}{ $it->{slot} }, $it->{slot}) - 1) }
+sub item_gain ($h, $it) { my $s = best_slot($h, $it); 100 * (item_score($h, $it, $s) / item_score($h, $h->{gear}{$s}, $s) - 1) }
 sub item_mark ($h, $it) { !can_use($h, $it) ? 'x' : is_upgrade($h, $it) ? '^' : item_gain($h, $it) > -1.5 ? '=' : ' ' }
-sub is_upgrade ($h, $it) { can_use($h, $it) && item_score($h, $it) > item_score($h, $h->{gear}{ $it->{slot} }, $it->{slot}) * 1.002 }
+sub is_upgrade ($h, $it) { can_use($h, $it) && item_gain($h, $it) > .2 }
 sub temper_cost ($h, $it) { my $f = $h->{hold} ? $h->{hold}{rooms}{forge} || 0 : 0; int((25 + 12 * $it->{lv}) * (1 + $it->{plus}) * (1 - .1 * $f)) }
 sub temper_max ($h) { 3 + 2 * ($h->{hold} ? $h->{hold}{rooms}{forge} || 0 : 0) }
 sub add_con ($h, $k, $n = 1) { $h->{con}{$k} = max(0, ($h->{con}{$k} || 0) + $n) }

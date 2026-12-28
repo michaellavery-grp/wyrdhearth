@@ -402,4 +402,50 @@ subtest 'fights end and settle' => sub {
     my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 3, 1)); my $thorn = $b->{d}{thorn};
     ok($b->act('skill', ab => (lasting($h))[1])); cmp_ok($b->{d}{thorn}, '>', $thorn, 'cast in a fight, it works at once'); is($h->{boon}{runes}, 12);
 }
+{    # two blades
+    my $mk = sub { my ($cls, $lv) = @_; my $h = new_hero(name => 'K', race => 'human', cls => $cls, attr => { map { $_ => 12 } @ATTR }); $h->{lvl} = $lv; $h };
+    my %it = map { $_->[0] => { make_item(3, 0, slot => 'weapon', type => $_->[1])->%*, n => ucfirst $_->[0], el => 'fire' } } ['dirk', 'dagger'], ['shortsword', 'sword'], ['longsword', 'sword'], ['bow', 'bow'];
+    my $r = $mk->('rogue', 3);
+    is(join(' ', grep { off_hand($r, $it{$_}) } sort keys %it), 'dirk shortsword', 'small blades only');
+    ok(!off_hand($mk->('rogue', 2), $it{dirk}) && !off_hand($mk->('warrior', 9), $it{shortsword}), 'rogues only, from level 3');
+    my $before = derive($r);
+    push @{ $r->{pack} }, $it{dirk}; ok(equip($r, 0, 'off')); my $d = derive($r);
+    ok($r->{gear}{off} == $it{dirk} && $r->{gear}{weapon} && $d->{twin} > 0 && $d->{power} == $before->{power}, 'the off hand strikes on its own');
+    my $n = 0; for (1 .. 40) { $r->{hp} = 999; my $b = Wyrdhearth::Battle->new($r, Wyrdhearth::Battle::random_foes('hills', 4, 2)); $b->act('attack'); $n++ if grep { /off hand/i } @{ $b->{log} } } cmp_ok($n, '>', 30, 'after each attack');
+    unequip($r, 'off'); is(derive($r)->{twin}, 0); is(best_slot($r, $it{bow}), 'weapon');
+    my $g = bless { S => { h => $r } }, 'Wyrdhearth::Game';
+    my $t = join "\n", map { ref $_ ? $_->[0] : $_ } $g->item_page($it{dirk});
+    like($t, qr/Wielded in the/); like($t, qr/worn +this/); like($t, qr/Damage +\S+ +\d+/); ok(!(grep { length > 30 } grep { /^(?:Damage|Level|Armour)/ } split /\n/, $t), 'columns fit');
+    for (1 .. 300) { my $i = make_item(10, 1 + int rand 4); my @p = $g->item_page($i); die unless (item_lines($i))[1] =~ /^(?:Worn|Wielded|Held)/ && @p > 5 }
+    pass('every item says where it goes');
+}
+use Wyrdhearth::World qw(d_light);
+{    # dungeon craft
+    my %h = map { my ($r, $c) = split / /; $_ => new_hero(name => 'K', race => $r, cls => $c, attr => { map { $_ => 12 } @ATTR }) } 'human warrior', 'elf mage', 'dwarf cleric', 'human rogue', 'elf rogue';
+    my @s = map { find_chance($h{$_}, 'secret') } 'human warrior', 'human rogue', 'dwarf cleric', 'elf mage'; is_deeply([sort { $a <=> $b } @s], \@s, 'elves see most, then dwarves, then rogues');
+    cmp_ok(find_chance($h{'human rogue'}, 'traps'), '>', 2 * find_chance($h{'dwarf cleric'}, 'traps'), 'rogues find traps');
+    my $W = $Wyrdhearth::World::DW;
+    my $room = sub {
+        my ($hero, $chest, $keys, %f) = @_; my $saw = '';
+        my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { $saw .= $_[0]->text; shift @$keys // 'ESC' });
+        my $f = { n => 1, lv => 3, last => 0, traps => {}, mon => [], x => 2, y => 2, map => [map { my $t = $_ =~ /^[1-3]$/ ? '#' . '.' x 20 . '#' : '#' x 22; $t . ' ' x ($W - 22) } 0 .. $Wyrdhearth::World::DH - 1], seen => [('0' x $W) x $Wyrdhearth::World::DH], %f };
+        substr($f->{map}[2], 10, 1) = '$', $f->{chest} = { '10,2' => $chest } if $chest;
+        my $g = bless { S => { h => $hero, log => [], dun => { f => $f, site => 0, floors => 2, col => 'grey' }, w => { sites => [{ n => 'Hole', t => 'D', lv => 3 }] }, turns => 0, hour => 8, day => 1, quests => [] }, ui => $ui, pause => 0 }, 'Wyrdhearth::Game';
+        $hero->{hp} = derive($hero)->{hp};
+        return ($g, $f, \$saw);
+    };
+    my ($g, $f, $saw) = $room->($h{'human warrior'}, {}, []);
+    $g->explore; ok(abs($f->{x} - 10) == 1 && $f->{map}[2] =~ /\$/, 'x stops beside a chest and leaves it shut'); like($g->{S}{log}[-1][0], qr/Step onto it/);
+    my $gold = $h{'human warrior'}{gold}; $g->dungeon_use; ok($f->{map}[2] !~ /\$/ && $h{'human warrior'}{gold} > $gold, 'Enter opens it from there');
+    ($g, $f, $saw) = $room->($h{'human warrior'}, {}, []); $g->explore; $g->explore; ok($f->{map}[2] =~ /\$/, 'x again walks on'); like($g->{S}{log}[-2][0], qr/leaving a chest/);
+    ($g, $f, $saw) = $room->($h{'human warrior'}, { lock => 1 }, []); $g->explore; $g->dungeon_use; like($$saw, qr/Force it open/); ok($f->{map}[2] =~ /\$/, 'left alone, it stays locked');
+    ($g, $f, $saw) = $room->($h{'human warrior'}, { lock => 1 }, [('ENTER') x 200]); $g->explore; $g->dungeon_use; ok($f->{map}[2] !~ /\$/, 'force works in the end');
+    ($g, $f, $saw) = $room->($h{'human rogue'}, { lock => 1, trap => 1 }, [('ENTER') x 200]); $g->explore; $g->dungeon_use; like($$saw, qr/Pick the lock/); ok($f->{map}[2] !~ /\$/, 'a rogue picks it');
+    my ($found, $hurt) = (0, 0);
+    for (1 .. 60) { $h{'human rogue'}{xp} = 0; ($g, $f, $saw) = $room->($h{'human rogue'}, undef, ['ENTER'], traps => { '6,2' => 1 }); $g->_notice(d_light($f), 1); my $n = 0; $f->{x} = 4; $g->_notice(d_light($f)); $found++ if $$saw =~ /Disarm it/; $hurt++ if $h{'human rogue'}{hp} < derive($h{'human rogue'})->{hp}; die if $$saw && $f->{traps}{'6,2'} }
+    cmp_ok($found, '>', 30, 'a rogue sees most traps in time'); cmp_ok($hurt, '<', $found, 'and disarms many');
+    ($g, $f, $saw) = $room->($h{'human warrior'}, undef, ['ESC'], armed => { '3,2' => 1 }); substr($f->{map}[2], 3, 1) = '^'; $g->dungeon_step(1, 0); is($f->{x}, 2, 'nobody walks into a known trap without being asked');
+    $found = 0; for (1 .. 40) { ($g, $f, $saw) = $room->($h{'elf mage'}, undef, [], secret => { '3,0' => 1 }); $g->_notice(d_light($f)); $found++ if $f->{map}[0] =~ /\+/ } cmp_ok($found, '>', 28, 'elves see secret doors');
+    ok(casts($h{'elf mage'}) && !casts($h{'human warrior'})); ($g, undef, $saw) = $room->($h{'elf mage'}, undef, []); Wyrdhearth::Fight::choose($g, abilities($h{'elf mage'})); like($$saw, qr/Spells/, 'casters have spells');
+}
 done_testing;

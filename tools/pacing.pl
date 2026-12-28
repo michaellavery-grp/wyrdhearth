@@ -22,7 +22,7 @@ sub run {
             for (1 .. $up) { raise_attr($h, $CLASS{$c}{key}) }
             $h->{gold} += int 6 * $lv if chance(50);
             if ($h->{lvl} >= 9 && !$h->{ret}) { $h->{ret} = { n => 4, xp => 0 } }
-            if (chance(30)) { my $it = make_item($lv, roll_rarity($lv), hero => $h); if (is_upgrade($h, $it)) { $h->{gear}{ $it->{slot} } = $it } else { $h->{gold} += sell_price($h, $it) } }
+            if (chance(30)) { my $it = make_item($lv, roll_rarity($lv), hero => $h); if (is_upgrade($h, $it)) { $h->{gear}{ best_slot($h, $it) } = $it } else { $h->{gold} += sell_price($h, $it) } }
             if ($h->{lvl} >= 8 && $h->{gear}{body}{r} < 4) { $h->{gear}{body} = make_garb($h) }
             if ($h->{lvl} >= 10 && !$hit{relic}++) { $h->{gear}{weapon} = make_relic($h) }
             if ($rest) { party_rest($h); my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; $h->{gold} -= 3 + 2 * $lv if $h->{gold} > 40; $h->{gold} -= wages($h); $h->{gold} = 0 if $h->{gold} < 0;

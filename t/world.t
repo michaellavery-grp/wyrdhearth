@@ -24,4 +24,17 @@ for my $i (1 .. 150) {
     die 'monster in a wall' if grep { d_tile($f, $_->{x}, $_->{y}) =~ /[# ]/ } @{ $f->{mon} };
 }
 pass('150 dungeon floors can all be completed');
+my ($vaults, $chests, $bad) = (0, 0, 0);
+for my $i (1 .. 250) {    # vaults open only through their secret door; nothing on the floor blocks the way
+    my $f = new_floor(pick(sort keys %DTHEME), 5, 1, 0, $hero);
+    my $flood = sub { my %on; my $ok = sub { d_tile($f, @_) !~ /[# \$]/ && !$f->{traps}{"$_[0],$_[1]"} }; bfs_path($f->{x}, $f->{y}, sub { $on{"$_[0],$_[1]"} = 1 if $ok->(@_); 0 }, $ok, $Wyrdhearth::World::DW, $Wyrdhearth::World::DH); \%on };
+    my $on = $flood->();
+    for my $k (sort keys %{ $f->{secret} }) { my ($x, $y) = split /,/, $k; $bad++ if d_tile($f, $x, $y) ne '#'; $vaults++; }
+    for my $k (keys %{ $f->{chest} }) { my ($x, $y) = split /,/, $k; $chests++; $bad++ if d_tile($f, $x, $y) ne '$';
+        my $near = grep { my $d = $_; grep { $on->{ ($x + $d) . ',' . ($y + $_) } } -1 .. 1 } -1 .. 1; $bad++ if $f->{chest}{$k}{rich} ? $near : !$near }
+    for my $k (keys %{ $f->{secret} }) { my ($x, $y) = split /,/, $k; substr($f->{map}[$y], $x, 1) = '+' }
+    $on = $flood->();
+    for my $y (0 .. $Wyrdhearth::World::DH - 1) { for my $x (0 .. $Wyrdhearth::World::DW - 1) { $bad++ if d_tile($f, $x, $y) =~ /[.>+~]/ && !$on->{"$x,$y"} && !$f->{traps}{"$x,$y"} && "$x,$y" ne "$f->{x},$f->{y}" } }
+}
+is($bad, 0, 'vaults are sealed, chests can be reached, no floor is cut off'); cmp_ok($vaults, '>', 100, "$vaults vaults, $chests chests on 250 floors");
 done_testing;

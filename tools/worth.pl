@@ -15,7 +15,7 @@ srand 5;
 my $h = new_hero(name => 'T', race => $race, cls => $cls, attr => { map { $_ => 13 } @ATTR });
 $h->{attr}{ $CLASS{$cls}{key} } += 3 + $l;
 $h->{lvl} = $l;
-for (1 .. 45) { my $it = make_item($l, roll_rarity($l), hero => $h); $h->{gear}{ $it->{slot} } = $it if is_upgrade($h, $it) }
+for (1 .. 45) { my $it = make_item($l, roll_rarity($l), hero => $h); $h->{gear}{ best_slot($h, $it) } = $it if is_upgrade($h, $it) }
 
 sub wearing ($$) {    # the hero with extra bonuses and perhaps another weapon element
     my ($b, $el) = @_;
@@ -37,7 +37,7 @@ sub odds {    # log odds of winning
     my $p = clamp($won / $n, .001, .999);
     return log($p / (1 - $p));
 }
-sub says { my $t = wearing($_[0], $_[1]); log(item_score($t, $t->{gear}{weapon})) }
+sub says { my $t = wearing($_[0], $_[1]); log(item_score($t, $t->{gear}{weapon}, 'weapon')) }
 
 my ($lo, $hi) = (.5, 6);    # foes strong enough to win half the time
 for (1 .. 9) { my $m = ($lo + $hi) / 2; odds({}, undef, $m, 500) > 0 ? ($lo = $m) : ($hi = $m) }

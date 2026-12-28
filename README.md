@@ -14,13 +14,7 @@ weapon and three red draughts. You finish, if you finish, with a relic, an army 
 
 Every world, dungeon, monster band, encounter and piece of loot is random.
 
-```
-                      .-.                       .-.                       .-.
-                     (o o)                     (o o)                     (o o)
-                     |=|=|                     |=|=|                     |=|=|
-                    /|_|_|\                   /|_|_|\                   /|_|_|\
-                   Bone piper                Bone piper                Bone piper
-```
+![The title screen, with its fire](screenshots/title.png)
 
 ## The name
 
@@ -55,6 +49,7 @@ Bigger is better, and 256 colours are used if you have them.
 | 1 | Choose from 7 peoples and 8 crafts. Re-roll attributes as often as you like, set a roll aside, swap two values |
 | 2-20 | Each level raises an attribute of your choice; new skills at 3, 5, 8, 12 and 16 (clerics start with two) |
 | 3 | Rangers learn to tame an animal, mages to call a familiar (`e`). Everyone else can buy a dog, cat or hawk |
+| 3 | Rogues learn to fight with two blades |
 | 8 | Magic garb made for your craft |
 | 9 | **The Calling**: a title and followers, different for all 56 pairings. A human warrior becomes Captain of the Guard, an orc shaman the Prophet of the Red Moon, a halfling necromancer the Undertaker General |
 | 10 | Your relic weapon finds you |
@@ -69,6 +64,8 @@ hold. Once a day it heals and blesses you.
 steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage is random. They gain levels
 and learn skills too (`e`): Growl, Protect and Lick Wounds, or Slash, Go for the Throat and Knock Down.
 
+![The overworld](screenshots/world.png)
+
 **The world** has nine kinds of country, from meadow to the Unlit Lands, and gets more dangerous
 the farther you walk from home. The panel shows how dangerous. Type a word as the world seed to
 share a world with a friend.
@@ -78,9 +75,31 @@ no bed, press `p`. A bandage kit gets a companion up at half health, or two foll
 feet, and a healing draught can be shared with either. Paladins, clerics and shamans can also spend
 focus on them with `c`.
 
+**Fights** are fought in turns, with your companion and followers beside you. Every kind of foe has a weakness.
+
+![A mage and their star-weavers in a fight](screenshots/fight.png)
+
 **Lasting spells.** The four casting classes have spells that hold for 12 or 24 hours: Mage Armour and Burning
 Runes, Lamp's Blessing and Vigil, Bramble Coat and Wolf Skin, Blood Pact and Bone Armour. Cast them with `c`;
 the panel counts the hours. Spells and shots from afar lose half their force once a foe has noticed you.
+
+**Dungeon craft.** Some chests (`$`) are locked, some are trapped, and some rooms lie behind secret doors (`+`
+once found). Hidden rooms hold better chests, and sometimes a guard. `x` stops beside a chest; step onto it or press
+Enter to open it. `.` waits and searches again.
+
+![A rogue has found a trap, a chest and a secret door](screenshots/dungeon.png)
+
+| | Traps (`^`) | Locked chests | Secret doors |
+|---|---|---|---|
+| Rogue | spots most, can disarm them | picks the lock | finds many |
+| Elf | spots some | as their craft allows | sees most |
+| Dwarf | spots some | as their craft allows | finds many, and hears when a floor is hollow |
+| Others | rarely spot them | force it, or leave it | rarely find them |
+
+Forcing a lock is loud. It may wake the neighbours or break something inside.
+
+**Two blades.** From level 3 a rogue can hold a dagger, dirk or shortsword in the off hand. It strikes after each
+attack, and after each skill aimed at one foe.
 
 **Tasks** come from notice boards in towns. `g` lists them first and takes you there; for a cull it
 finds the nearest patch of the right country, and choosing it again hunts something down. The map
@@ -88,7 +107,10 @@ names every region and marks your tasks with `!`.
 
 **Loot** depends on what you beat and how dangerous the land is. People carry coins, weapons and
 armour. Beasts and insects have swallowed rings and shiny things. The dead are buried with their
-grave goods, plants yield draughts, spirits leave focus, and dragons are worth the trouble.
+grave goods, plants yield draughts, spirits leave focus, and dragons are worth the trouble. Every item says
+where it is worn and is shown beside the one you have on.
+
+![Comparing a new dagger with the one in hand](screenshots/items.png)
 
 **Packs.** Underground a small letter is a lone foe and a CAPITAL is a pack. The panel lists who is
 in sight, how many there are, and how the fight looks, from easy to DEADLY.
@@ -122,6 +144,8 @@ reavers. A goblin mage becomes the Grand Explodomancer, adored by fuse-lighters 
   improve. The first defence and attack skills come first; the others open at levels 4, 5, 7 and 8. Level 10 is
   the highest. Two can be in use at once, three from level 7. Swap them between fights with `f`, one by one or
   as a set.
+
+  ![Choosing followers' skills](screenshots/followers.png)
 
   | Followers | Defence | Attack |
   |---|---|---|
@@ -175,6 +199,8 @@ your craft's favoured hold costs 40% less.
 Your hold is drawn above its menu. Each improvement is a building of its own that changes at every level,
 and the walls grow from a fence and gate to battlements with a portcullis.
 
+![A castle with the First Fire burning on its roof](screenshots/hold.png)
+
 **Improvements** go up to level three:
 
 | | Each level gives |
@@ -208,9 +234,9 @@ experienced ones run less.
 | arrows, `hjkl`, `yubn` | move |
 | `g` `m` `r` `B` | travel to a task or known place, world map, rest, build a hold |
 | `i` `C` `p` `f` `e` `t` | pack, character, draughts and bandages, followers, companion, tasks |
-| `x` `>` `<` `.` | dungeons: explore, to the stairs down, to the way out, wait |
+| `x` `>` `<` `.` | dungeons: explore (stops beside chests), to the stairs down, to the way out, wait and search |
 | `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere, between fights |
-| `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills, defend, item, orders, study, flee |
+| `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills or spells, defend, item, orders, study, flee |
 | `S` `Q` `?` | save, save and quit, help |
 
 Saves live in `~/.wyrdhearth`; set `WYRDHEARTH_HOME` to move them. The game also saves by itself.
