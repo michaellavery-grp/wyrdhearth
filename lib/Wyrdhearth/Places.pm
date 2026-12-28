@@ -464,6 +464,7 @@ sub cast ($g) {
         my $who = $g->_whom($a->[1], self => 1, party => $CLASS{ $h->{cls} }{healer}) or return;
         $h->{fp} -= $a->[2];
         $g->_mend($who, $a->[1], $a->[4]{heal}, $a->[4]{heal} >= .4 ? 2 : 1);
+        $g->log("$STATUS{ $a->[4]{self}[0] }[0] only works in a fight.", 'grey') if $a->[4]{self};
         $g->_others_move if $S->{dun};
         return;
     }

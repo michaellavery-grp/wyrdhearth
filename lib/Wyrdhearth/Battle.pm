@@ -167,6 +167,7 @@ sub act ($bt, $kind, %o) {
             my ($s, $turns) = @{ $a->{self} };
             $bt->{ward} = int($d->{hp} * .22 + $d->{power} * .5) if $s eq 'ward';
             $bt->{st}{$s} = [$turns + 1, int($d->{hp} * .07) + 1];
+            $bt->say(self_text($o{ab}) . '.');
         }
         if ($a->{mul}) { _strike($bt, $_, $a, 'It hits') for $t eq 'all' ? @alive : $f; $bt->_twin($f) if $t eq 'one' }
     }

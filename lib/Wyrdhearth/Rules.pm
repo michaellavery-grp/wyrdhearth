@@ -13,7 +13,7 @@ our $MAX_LEVEL = 20;
 our $PET_LEVEL = 3;
 our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 
-our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest best_slot off_hand casts find_chance tinker_chance force_chance lasting boon_cast boon_tick boon_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
+our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest best_slot off_hand casts find_chance tinker_chance force_chance lasting boon_cast boon_tick boon_text self_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
     make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
@@ -134,6 +134,12 @@ sub boon_text ($h, $k) {
     my %w = (arm => '+%d armour', ward => '+%d%% spell ward', thorn => '+%d thorns', pow => '+%d%% power', dodge => '+%d%% dodge', regen => '+%d health a turn', crit => '+%d%% critical', leech => '+%d%% life steal');
     my $b = $BOON{$k}{b};
     return join(', ', map { sprintf $w{$_}, $b->{$_}[0] + $b->{$_}[1] * $h->{lvl} } sort keys %$b);
+}
+# What a short-lived skill does and for how long. These count turns and end with the fight.
+sub self_text ($ab) {
+    my ($s, $turns) = @{ $ab->[4]{self} };
+    my %w = (evade => '+30%% dodge', guard => 'a third less harm', ward => 'a ward that soaks harm', regen => 'health back each turn', haste => 'act twice a turn');
+    return sprintf("$STATUS{$s}[0]: " . ($w{$s} || '') . " for $turns turns");
 }
 # How far the weapon in hand can strike, or 0. Dungeon map only.
 sub reach ($h) { max(0, map { $REACH{ $_->{type} } || 0 } grep { $_ && $_->{type} } @{ $h->{gear} }{qw(weapon off)}) }

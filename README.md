@@ -42,6 +42,15 @@ rolls you, gather companions, and end up with a fire of your own for them to sit
 You need Perl 5.20 or later with `Curses` (`cpan Curses`), and a terminal of at least 80 x 24.
 Bigger is better, and 256 colours are used if you have them.
 
+**On Windows**, open your WSL terminal (Ubuntu or Debian), go to the game's folder and run:
+
+```bash
+./install_wyrdhearth.sh
+```
+
+It says what it is about to do, asks first, installs what is missing and offers to start the game. If you do not
+have WSL yet, run `wsl --install` in PowerShell and restart.
+
 ## The life of a hero
 
 | Level | What happens |
