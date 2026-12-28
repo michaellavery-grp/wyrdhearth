@@ -209,7 +209,7 @@ subtest 'fights end and settle' => sub {
     is_deeply([@{ muster($h) }{qw(out back all)}], [0, 4, 15], 'back, but not yet greeted');
     my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { 'ESC' });
     (bless { S => { h => $h }, ui => $ui }, 'Wyrdhearth::Game')->followers;
-    like($ui->text, qr/$_/) for '15 reavers of a possible', '6 with you', '5 on guard at Home', '4 back from an expedition, waiting at Home';
+    like($ui->text, qr/$_/) for '15 red reavers of a possible', '6 with you', '5 on guard at Home', '4 back from an expedition, waiting at Home';
 }
 {    # what finds you matches the land level on the panel, however strong you are
     my $h = new_hero(name => 'M', race => 'dwarf', cls => 'paladin', attr => { map { $_ => 12 } @ATTR });
@@ -266,5 +266,140 @@ subtest 'fights end and settle' => sub {
     ok($b{band}, 'plants leave bandages');
     $o->{ret} = undef; my @none = grep { $_ eq 'band' } map { @{ Wyrdhearth::Battle::haul($o, [{ fam => 'plant', lv => 5 }])->{brews} } } 1 .. 1000;
     is(@none, 0, 'but not for those who travel alone');
+}
+{    # the picture of the hold
+    for my $r (grep { $_ ne 'walls' } @ROOMS) { is(@{ $YARD{$r} }, 3, "$r has three looks"); for (@{ $YARD{$r} }) { my (undef, @a) = @$_; ok(@a <= 6 && !(grep { length != 10 } @a), "$r fits") } }
+    is(@WALLS, 4); for (@WALLS) { ok(!(grep { length != 12 } @{ $_->[1] }) && !(grep { length != 14 } @{ $_->[2] }), 'walls and gate fit') }
+    my $h = new_hero(name => 'V', race => 'elf', cls => 'mage', attr => { map { $_ => 12 } @ATTR });
+    my ($ui, %seen);
+    $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { 'ESC' });
+    my $g = bless { S => { h => $h, hour => 12, day => 9, log => [] }, ui => $ui }, 'Wyrdhearth::Game';
+    for my $t (@HOLDS) { for my $l (0 .. 3) { for my $won (0, 1) { for my $hour (2, 12) {
+        $h->{hold} = { type => $t, name => 'V', rooms => { map { $_ => $l } @ROOMS }, garrison => 0, stash => [], coffer => 0, raids => 0 };
+        $h->{won} = $won; $g->{S}{hour} = $hour; $ui->clear; $g->hold_view(0, $_) for @ROOMS; $g->hold_view(0);
+        $seen{"$l|" . $ui->{buf}[7] . $ui->{buf}[6]}++;
+    } } } }
+    ok(!%{ $ui->{over} }, 'all of it on the screen');
+    $h->{hold} = { type => 'temple', name => 'V', rooms => { walls => 3 }, garrison => 0, stash => [], coffer => 0, raids => 0 };
+    my $look = sub { $h->{won} = shift; $ui->clear; my $x = ''; local $ui->{next} = sub { $x .= $ui->text; 'ESC' }; no warnings 'redefine'; local *Wyrdhearth::Game::store = sub { }; $g->hold_menu; $x };
+    unlike($look->(0), qr/First Fire/, 'no fire before the end'); like($look->(1), qr/First Fire/, 'and one after'); like($look->(1), qr/\+{6}/, 'a portcullis');
+    $h->{embers} = { map { $_ => 1 } grep { $_ ne 'king' } keys %WARDEN }; $h->{hp} = 1;
+    $g->first_fire; is($h->{hp}, derive($h)->{hp}, 'the fire heals'); is($h->{bless}, 5, 'and blesses');
+    $h->{hp} = 1; $g->first_fire; is($h->{hp}, 1, 'once a day');
+}
+{    # two lists: the fallen, and those who finished
+    require File::Temp; require Wyrdhearth::Save;
+    my $s = Wyrdhearth::Save->new(File::Temp::tempdir(CLEANUP => 1));
+    my %e = (race => 'elf', cls => 'mage', lvl => 20, kills => 1, hard => 0, title => '', day => 3);
+    $s->record({ %e, name => 'Old', score => 5, won => 1, fate => 'Rekindled the First Hearth on day 3.' });    # as version 1.0 wrote it
+    $s->record({ %e, name => 'New', score => 9, won => 1, keeper => 1, fate => 'Rekindled the First Hearth on day 4.' });
+    $s->record({ %e, name => 'Dead', score => 1, won => 1, hard => 1, fate => 'Slain by a goose.' });
+    $s->record({ %e, name => "D$_", score => 100, fate => 'Slain by a goose.' }) for 1 .. 60;
+    is(join(' ', map { $_->{name} } @{ $s->keepers }), 'New Old', 'winners have a list of their own, and the dead never push them out');
+    is(scalar @{ $s->hall }, 50, 'the fifty best of the fallen');
+    my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { 'ESC' });
+    my $g = bless { ui => $ui, save => $s }, 'Wyrdhearth::Game';
+    $g->keepers; like($ui->text, qr/New .*day 3/, 'shown');
+}
+{    # skills of followers and companions
+    my $h = new_hero(name => 'K', race => 'dwarf', cls => 'paladin', attr => { map { $_ => 12 } @ATTR });
+    $h->{lvl} = 20; $h->{ret} = { n => 6, xp => 4 }; $h->{pet} = new_pet($h, 'dog');
+    @$h{qw(hp fp)} = @{ derive($h) }{qw(hp fp)};
+    is(skill_level($h, 'ret') . skill_free($h, 'ret'), '10', 'everyone starts at level 1 with nothing to spend');
+    ok(!skill_learn($h, 'ret', 'smite'), 'no point, no skill');
+    my (@k, $saw);
+    my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { $saw .= $_[0]->text; @k ? shift @k : 'ESC' });
+    my $g = bless { S => { h => $h, log => [], hour => 8, day => 2 }, ui => $ui }, 'Wyrdhearth::Game';
+    $g->grow('ret'); ok(!defined $saw, 'nothing is asked before a level is gained');
+    $h->{ret}{xp} = 5; @k = ('DOWN') x 3; push @k, 'ENTER'; $saw = ''; $g->grow('ret');
+    is_deeply([$h->{ret}{sk}, $h->{ret}{on}], [{ smite => 1 }, ['smite']], 'a new level asks, and the skill is used at once');
+    like($saw, qr/Learn Shield Wall/); $saw = ''; $g->grow('ret'); is($saw, '', 'asked once');
+    $h->{pet}{bond} = 200; @k = ('ENTER') x 3; $g->grow('pet');
+    is($h->{pet}{sk}{growl}, 3, 'a skill improves to 3'); is(skill_free($h, 'pet'), 6, 'and points can be kept for later');
+    skill_learn($h, 'pet', $_) for qw(protect slash slash throat);
+    is_deeply($h->{pet}{on}, [qw(growl protect slash)], 'three at once from level 7');
+    skill_set($h, 'pet', 'a'); is_deeply($h->{pet}{on}, [qw(slash throat growl)], 'an aggressive set');
+    is(skill_val($h->{pet}, 'pet', 'protect'), 0, 'a resting skill does nothing'); is(skill_val($h->{pet}, 'pet', 'slash'), 32);
+    $h->{ret}{xp} = 60; skill_learn($h, 'ret', $_) for qw(wall medic prayer);
+    @k = ('DOWN', 'ENTER'); $g->skills('ret'); is($h->{order}, 'guard', 'a defensive set also guards'); is_deeply($h->{ret}{on}, [qw(medic prayer wall)]);
+    @k = ('DOWN', 'DOWN', 'ENTER'); $g->skills('ret'); is($h->{order}, 'strike'); is($h->{ret}{on}[0], 'smite');
+    @k = (('DOWN') x 6, 'ENTER'); $g->skills('ret'); ok(!(grep { $_ eq 'smite' } @{ $h->{ret}{on} }), 'one can be rested');
+    for my $w (sort keys %SKILL) { for (@{ $SKILL{$w} }) { ok(length skill_text($w eq "pet" ? "pet" : "ret", $_->[0], 3), "$w: $_->[1] has a text") } }
+    my %log;    # every skill shows up in real fights
+    for my $kind (qw(d a)) { for my $n (1 .. 60) {
+        $h->{ret} = { n => 6, xp => 200, sk => { map { $_->[0] => 3 } @{ $SKILL{paladin} } } }; $h->{pet} = new_pet($h, 'dog'); $h->{pet}{sk} = { map { $_->[0] => 3 } @{ $SKILL{pet} } }; $h->{pet}{bond} = 200;
+        skill_set($h, $_, $kind) for qw(ret pet); $h->{hp} = int(derive($h)->{hp} * .8);
+        my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 21, 3)); $b->autoplay; my $r = $b->finish; $log{up} += $r->{up};
+        my $t = join "\n", @{ $b->{log} }; for my $w ('growls', 'throat', 'pray', 'smite', 'volley', 'slowed', 'stunned', 'bleeding') { $log{$w}++ if $t =~ /$w/ }
+        die if $h->{ret}{n} < 0 || band_size($h) + $r->{lost} != 6;
+    } }
+    is(join(' ', grep { !$log{$_} } 'up', 'growls', 'throat', 'pray', 'smite', 'volley', 'slowed', 'stunned', 'bleeding'), '', 'every skill does something');
+}
+{    # every class has followers with skills of their own
+    ok(!(grep { @$_ != 6 || (grep { $_->[2] eq 'd' } @$_) != 3 } values %SKILL), 'three to defend, three to attack');
+    my %key; for my $w (sort keys %SKILL) { for (@{ $SKILL{$w} }) { ok(!$key{ $_->[0] } || $key{ $_->[0] } eq $_->[1], "$_->[0] means one thing"); $key{ $_->[0] } = $_->[1] } }
+    my %seen = (weak => 'is weakened', slow => 'is slowed', stun => 'is stunned', poison => 'is poisoned', evade => 'and misses', prayer => 'you recover');
+    for my $c (@CLASSES) {
+        my %log;
+        for my $n (1, 8) { for my $kind (qw(d a)) { for (1 .. 45) {
+            my $h = new_hero(name => 'K', race => pick(@RACES), cls => $c, attr => { map { $_ => 12 } @ATTR });
+            $h->{lvl} = 20;
+            $h->{ret} = { n => $n, xp => 200, sk => { map { $_->[0] => 3 } @{ skill_list($h, 'ret') } } };
+            skill_set($h, 'ret', $kind); $h->{hp} = int(derive($h)->{hp} * .9);
+            my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 19, 3)); $b->autoplay; my $r = $b->finish;
+            die if $h->{ret}{n} < 0 || band_size($h) + $r->{lost} - $r->{raised} != $n;
+            my $t = join "\n", @{ $b->{log} };
+            $log{medic}++ if $r->{up}; $log{$_}++ for grep { $t =~ $seen{$_} } keys %seen; $log{ $_->[7] }++ for grep { $_->[9] && $t =~ /\Q$_->[9]/ } @{ $SKILL{$c} };
+            die $t if $t =~ /\$|ARRAY|  /;
+        } } }
+        is(join(', ', map { $_->[1] } grep { !$log{ $_->[7] } && $_->[7] !~ /wall|cover/ } @{ $SKILL{$c} }), '', "each $c skill does something");
+    }
+    my $h = new_hero(name => 'K', race => 'orc', cls => 'warrior', attr => { map { $_ => 12 } @ATTR });
+    my $hits = sub { my ($on) = @_; my $n = 0; for (1 .. 300) { $h->{lvl} = 20; $h->{ret} = { n => 6, xp => 200, sk => { guard => 3, lock => 3 }, on => $on }; $h->{hp} = 9999;
+        my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 10, 4)); $b->_foes; $n += grep { / your doom-reavers/ } @{ $b->{log} } } $n };
+    cmp_ok($hits->(['guard']), '>', 1.15 * $hits->([]), 'bodyguards take more of the blows');
+    $h->{ret} = { n => 3, xp => 20, sk => { smite => 2, wall => 1, lock => 1 }, on => ['smite', 'lock'] };
+    skill_tidy($h); is_deeply([$h->{ret}{sk}, $h->{ret}{on}, skill_free($h, 'ret')], [{ lock => 1 }, ['lock'], 2], 'skills of another craft are given back as points');
+}
+{    # names that rise
+    for my $r (@RACES) { for my $c (@CLASSES) {
+        my $h = new_hero(name => 'K', race => $r, cls => $c, attr => { map { $_ => 12 } @ATTR });
+        my @n = map { $h->{ret} = { n => 3, xp => $_ }; (calling($h))[2] } 0, 30, 110;
+        ok((grep { length } @n) == 3 && $n[0] ne $n[1] && $n[1] ne $n[2] && !(grep { length > 15 } @n[1, 2]), join ', then ', @n);
+    } }
+    my $h = new_hero(name => 'K', race => 'dwarf', cls => 'paladin', attr => { map { $_ => 12 } @ATTR });
+    my $saw = ''; my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { $saw .= $_[0]->text; 'ESC' });
+    my $g = bless { S => { h => $h, log => [] }, ui => $ui }, 'Wyrdhearth::Game';
+    $h->{ret} = { n => 3, xp => 30 }; $g->grow('ret'); like($saw, qr/Your oathsworn are now known as.*oathkeepers/s, 'a new name is announced');
+    $saw = ''; $g->grow('ret'); is($saw, '', 'once');
+}
+{    # skills open one after another
+    my $h = new_hero(name => 'K', race => 'goblin', cls => 'mage', attr => { map { $_ => 12 } @ATTR });
+    my $open = sub { my ($w, $xp) = @_; $h->{ret} = { n => 3, xp => $xp }; $h->{pet} = new_pet($h, 'cat'); $h->{pet}{bond} = $xp;
+        join ' ', map { $_->[0] } grep { my $k = $_->[0]; my $r = $h->{$w}; delete $r->{sk}; my $ok = skill_learn($h, $w, $k); $ok } @{ skill_list($h, $w) } };
+    is($open->('ret', 5), 'shield grasp', 'the first of each kind at the first gain'); is($open->('pet', 5), 'growl slash');
+    is($open->('ret', 20), 'shield armour grasp', 'level 4'); is($open->('ret', 30), 'shield armour grasp lightning', 'level 5');
+    is($open->('ret', 85), 'shield armour blur grasp lightning fireball', 'level 8 has them all');
+    $h->{ret} = { n => 3, xp => 9999 }; is(skill_level($h, 'ret'), 10, 'ten is the highest');
+    $h->{ret} = { n => 3, xp => 5, sk => { fireball => 1 }, on => ['fireball'] }; ok(skill_val($h->{ret}, 'ret', 'fireball'), 'what is known stays known');
+    my $saw = ''; my $ui = Wyrdhearth::UI::Fake->new(24, 80, sub { $saw .= $_[0]->text; 'ESC' });
+    my $g = bless { S => { h => $h, log => [] }, ui => $ui }, 'Wyrdhearth::Game';
+    $h->{ret} = { n => 3, xp => 5 }; $g->learn('ret'); like($saw, qr/Fireball \(level 8\)/, 'and the rest are shown with their level');
+}
+{    # lasting spells
+    for my $c (@CLASSES) {
+        my $h = new_hero(name => 'K', race => 'human', cls => $c, attr => { map { $_ => 12 } @ATTR }); $h->{lvl} = 20;
+        my @l = lasting($h); is(scalar @l, $c =~ /mage|cleric|shaman|necro/ ? 2 : 0, "$c lasting spells");
+        for my $a (@l) {
+            my $k = $a->[4]{boon}; my $d = derive($h); $h->{fp} = 100;
+            boon_cast($h, $a); my $e = derive($h);
+            is($h->{fp}, 100 - $a->[2], "$a->[1] costs focus"); ok($e->{$_} > $d->{$_}, "$a->[1] raises $_") for keys %{ $BOON{$k}{b} };
+            ok(length boon_text($h, $k)); is_deeply([boon_tick($h, $BOON{$k}{h} - 1)], []); is_deeply([boon_tick($h, 1)], [$BOON{$k}{n}], 'and it ends');
+            is_deeply([@{ derive($h) }{qw(pow arm thorn)}], [@$d{qw(pow arm thorn)}], 'leaving nothing behind');
+        }
+    }
+    my $h = new_hero(name => 'K', race => 'human', cls => 'mage', attr => { map { $_ => 12 } @ATTR }); $h->{lvl} = 5; $h->{fp} = 99;
+    my $b = Wyrdhearth::Battle->new($h, Wyrdhearth::Battle::random_foes('hills', 3, 1)); my $thorn = $b->{d}{thorn};
+    ok($b->act('skill', ab => (lasting($h))[1])); cmp_ok($b->{d}{thorn}, '>', $thorn, 'cast in a fight, it works at once'); is($h->{boon}{runes}, 12);
 }
 done_testing;

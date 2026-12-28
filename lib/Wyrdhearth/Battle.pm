@@ -18,9 +18,12 @@ sub make_foe ($t, $lv, %o) {    # $t: a row of %MONSTER
     my $e = !$o{boss} && !$o{plain} && $lv > 2 && chance(7);
     if ($e) { $f->{n} = "champion $n"; $f->{elite} = 1; $hm *= 1.6; $dm *= 1.25 }
     if ($o{boss}) { $hm *= 1 + $o{boss}; $dm *= 1 + .06 * $o{boss} }
+    my ($hm0, $dm0) = ($hm, $dm);
     my $late = 1 + .10 * max(0, $lv - 7);    # foes keep pace with magic gear and followers
+    if (!$o{boss}) { $hm *= 1 + .015 * max(0, $lv - 9); $dm *= 1 + .015 * max(0, $lv - 9) }    # and with skilled followers
     $f->{hp} = $f->{mhp} = max(4, int((12 + 8.5 * $lv) * $late * $hm * $p->[1] * (.92 + rand .16)));
     $f->{dmg} = (3.2 + 2.0 * $lv) * $late * $dm * $p->[2];
+    ($hm, $dm) = ($hm0, $dm0);    # tougher, but worth the same
     $f->{xp} = int((5 + 3 * $lv) * ($e ? 2 : $o{boss} ? 1.5 + 1.5 * $o{boss} : 1) * ($hm + $dm) / 2 / ($o{boss} ? 1.6 : 1));
     $f->{gold} = int((2 + 1.5 * $lv) * $HAUL{$fam}{gold} * (.5 + rand) * ($e ? 3 : $o{boss} ? 5 : 1));
     return $f;
@@ -75,7 +78,7 @@ sub new ($class, $h, $foes, %o) {
     my $r = $h->{ret};
     if ($r && $r->{n} > 0 && $h->{order} ne 'hold' && !$o{alone}) {
         my ($hp, $dm) = ret_unit($h);
-        $bt->{al} = { n => $r->{n}, start => $r->{n}, each => $hp, pool => $hp * $r->{n}, dmg => $dm, style => $CLASS{ $h->{cls} }{style} };
+        $bt->{al} = { n => $r->{n}, start => $r->{n}, each => $hp, pool => $hp * $r->{n}, dmg => $dm, style => $CLASS{ $h->{cls} }{style}, sk => { map { $_->[7] => { n => $_->[1], v => skill_val($r, 'ret', $_->[0]), el => $_->[8], verb => $_->[9] } } grep { skill_val($r, 'ret', $_->[0]) } @{ skill_list($h, 'ret') } } };
     }
     if (!$o{alone} && (my $p = pet_up($h))) { $bt->{pet} = $p; $bt->{pmax} = pet_max($h); $p->{hp} = min($p->{hp}, $bt->{pmax}) }
     if ($o{open} && opens_far($h)) {
@@ -148,6 +151,12 @@ sub act ($bt, $kind, %o) {
         $h->{fp} -= $cost;
         $bt->say("$n!");
         if ($a->{heal}) { my $g = $bt->_heal($d->{hp} * $a->{heal}); $bt->say("You recover $g health.") }
+        if ($a->{boon}) {
+            my $k = $a->{boon};
+            $h->{boon}{$k} = $BOON{$k}{h};
+            $bt->{d} = $d = derive($h);
+            $bt->say("It will hold for $BOON{$k}{h} hours: " . boon_text($h, $k) . '.');
+        }
         if ($a->{self}) {
             my ($s, $turns) = @{ $a->{self} };
             $bt->{ward} = int($d->{hp} * .22 + $d->{power} * .5) if $s eq 'ward';
@@ -184,23 +193,31 @@ sub act ($bt, $kind, %o) {
 # One shot or spell from across the map, before the fight is joined. Nobody answers it.
 sub volley ($bt, $ab = undef, $mul = 1) {
     my @l = $bt->living or return;
-    if (!$ab) { _strike($bt, $l[0], { mul => $mul }, 'Your shot hits'); return }
+    if (!$ab) { _strike($bt, $l[0], { mul => $mul }, 'Your shot hits'); return }    # $mul: distance blunts spells as well
     $bt->{h}{fp} -= $ab->[2];
     $bt->say("$ab->[1]!");
-    _strike($bt, $_, $ab->[4], 'It hits') for $ab->[3] eq 'all' ? @l : $l[0];
+    _strike($bt, $_, { %{ $ab->[4] }, mul => $ab->[4]{mul} * $mul }, 'It hits') for $ab->[3] eq 'all' ? @l : $l[0];
 }
 sub _pet ($bt) {
     my $p = $bt->{pet};
     my $h = $bt->{h};
     return if !$p || $p->{hp} <= 0 || $h->{hp} <= 0;
     my $k = $PET{ $p->{k} };
+    my $sk = sub ($n) { skill_val($p, 'pet', $n) };
+    if (my $c = $sk->('growl')) {
+        my ($t) = sort { $b->{dmg} <=> $a->{dmg} } grep { !$_->{st}{weak} } $bt->living;
+        if ($t && chance($c)) { $bt->say("$p->{n} " . ($k->{art} eq 'bird' ? 'screeches.' : $k->{art} eq 'cat' ? 'hisses.' : 'growls.')); _status($bt, $t, ['weak', 100, 2], 0) }
+    }
     my $f = (sort { $a->{hp} <=> $b->{hp} } $bt->living)[0];
     my $dmg = pet_dmg($h) * (.85 + rand .3);
     my $verb = "$p->{n} $k->{verb}";
     if ($k->{pounce} && !$bt->{pounced}++) { $dmg *= 2; $verb = "$p->{n} pounces on" }
+    if ($sk->('throat') && $f->{hp} < $f->{mhp} / 3) { $dmg *= 1 + $sk->('throat') / 100; $verb = "$p->{n} goes for the throat of" }
     $dmg = _hurt_foe($bt, $f, $dmg, $verb);
     if ($k->{mend} && $h->{hp} < $bt->{d}{hp}) { my $g = $bt->_heal($dmg * $k->{mend}); $bt->say("You feel $g health returning.") if $g }
     _status($bt, $f, $k->{fx}, pet_dmg($h) * .5) if $k->{fx} && $f->{hp} > 0;
+    _status($bt, $f, ['bleed', $sk->('slash'), 3], pet_dmg($h) * .6) if $sk->('slash') && $f->{hp} > 0;
+    _status($bt, $f, ['stun', $sk->('knock'), 1], 0) if $sk->('knock') && $f->{hp} > 0;
 }
 sub _allies ($bt) {
     my $al = $bt->{al} or return;
@@ -211,6 +228,24 @@ sub _allies ($bt) {
     my $s = $al->{n} == 1 ? 's' : '';
     my $guarding = $h->{order} eq 'guard';
     my $dmg = $al->{dmg} * $al->{n} * (.85 + rand .3) * ($guarding ? .4 : 1);
+    my %v = map { $_ => $al->{sk}{$_}{v} } keys %{ $al->{sk} };
+    if ($v{prayer} && $h->{hp} < $d->{hp}) { my $g = $bt->_heal($d->{hp} * $v{prayer} / 100 + 1); (my $w = $al->{sk}{prayer}{verb}) =~ s/^(\w+)/$1$s/; $bt->say("$who $w: you recover $g health.") if $g }
+    my $cast = sub ($k, @t) {
+        my ($x, $verb) = ($al->{sk}{$k}, $al->{sk}{$k}{verb});
+        $verb =~ s/^(\w+)/$1s/ if $s;
+        for (@t) { my ($m, $note) = $x->{el} eq 'phys' ? (1, '') : _element($_, $x->{el}); _hurt_foe($bt, $_, $dmg * $m * $x->{v} / 100, "$who $verb", $note) }
+    };
+    $cast->('opening', $bt->living) if !$al->{opened}++ && $v{opening};
+    $cast->('burst', $bt->living) if $v{burst} && chance(25);
+    my ($big, $small) = (sort { $b->{hp} <=> $a->{hp} } $bt->living)[0, -1];
+    $cast->('bolt', $big) if $big && $v{bolt} && chance(25);
+    _status($bt, $small, ['chill', $v{slow}, 2], 0) if $v{slow} && $small && $small->{hp} > 0;
+    _status($bt, $small, ['stun', $v{stun}, 1], 0) if $v{stun} && $small && $small->{hp} > 0;
+    if ($big && $big->{hp} > 0) {
+        _status($bt, $big, ['weak', $v{weak}, 2], 0) if $v{weak} && !$big->{st}{weak};
+        _status($bt, $big, ['poison', $v{poison}, 3], $dmg * .2) if $v{poison} && !$big->{st}{poison};
+    }
+    return unless $bt->living;
     if ($al->{style} eq 'spell') {
         for ($bt->living) { _hurt_foe($bt, $_, $dmg * .6, "$who scorch" . ($s ? 'es' : '')) }
         return;
@@ -237,21 +272,23 @@ sub _foes ($bt) {
         my $verb = $sp ? $sp->[0] : pick('hits', 'strikes', 'claws', 'batters');
         $verb = 'hits' if $verb eq 'claws' && $f->{fam} !~ /beast|fiend|dragon/;
         my $p = $bt->{pet};
-        if ($p && $p->{hp} > 0 && chance($PET{ $p->{k} }{soak})) {
+        if ($p && $p->{hp} > 0 && chance($PET{ $p->{k} }{soak} + skill_val($p, 'pet', 'protect'))) {
             my $n = max(1, int($dmg * .7 + .5));
             $p->{hp} = max(0, $p->{hp} - $n);
             $bt->say(_the($f) . " $verb $p->{n} for $n." . ($p->{hp} ? '' : " $p->{n} is down!"));
             next;
         }
         my $al = $bt->{al};
-        if ($al && $al->{n} > 0 && chance(min(80, $STYLE{ $al->{style} }{soak} * ($h->{order} eq 'guard' ? 1.6 : 1)))) {
+        if ($al && $al->{n} > 0 && chance(min(80, $STYLE{ $al->{style} }{soak} * ($h->{order} eq 'guard' ? 1.6 : 1) + ($al->{sk}{cover} ? $al->{sk}{cover}{v} : 0)))) {
             my $was = $al->{n};
-            $al->{pool} = max(0, $al->{pool} - $dmg * ($h->{order} eq 'guard' ? .6 : .8));
+            if ($al->{sk}{evade} && chance($al->{sk}{evade}{v})) { my $m = (calling($h))[2]; $bt->say(_the($f) . " strikes at your $m and misses."); next }
+            $al->{pool} = max(0, $al->{pool} - $dmg * ($h->{order} eq 'guard' ? .6 : .8) * (1 - ($al->{sk}{wall} ? $al->{sk}{wall}{v} : 0) / 100));
             $al->{n} = ceil($al->{pool} / $al->{each});
             my (undef, $one, $many) = calling($h);
             $bt->say(_the($f) . " $verb your $many" . ($was > $al->{n} ? '. ' . plural($was - $al->{n}, $one, $many) . ' down!' : '.'));
             next;
         }
+        if ($al && $al->{n} > 0 && $al->{sk}{shield} && chance($al->{sk}{shield}{v})) { $bt->say("$al->{sk}{shield}{verb} " . _the($f) . '.'); next }
         if (chance($d->{dodge} + ($bt->{st}{evade} ? 30 : 0))) { $bt->say('You evade ' . _the($f) . '.'); next }
         my $el = $sp ? $sp->[1] : 'phys';
         my $arm = $d->{arm} * ($el eq 'phys' ? 1 : .5);
@@ -323,16 +360,22 @@ our ($WOUND, $WOUND_LUCKY) = (75, 85);
 # Settle up after the fight: followers lost and gained, experience and gold.
 sub finish ($bt) {
     my $h = $bt->{h};
-    my %r = (xp => 0, gold => 0, lost => 0, hurt => 0, raised => 0);
+    my %r = (xp => 0, gold => 0, lost => 0, hurt => 0, up => 0, raised => 0);
     if (my $al = $bt->{al}) {
         my $fell = $al->{start} - $al->{n};
         for (1 .. $fell) { $r{ chance($h->{race} eq 'halfling' ? $WOUND_LUCKY : $WOUND) ? 'hurt' : 'lost' }++ }
+        if ($al->{sk}{medic}) { $r{upby} = $al->{sk}{medic}{n}; for (1 .. $r{hurt}) { if (chance($al->{sk}{medic}{v})) { $r{hurt}--; $r{up}++; $fell-- } } }
         $h->{ret}{n} -= $fell;
         $h->{ret}{hurt} = ($h->{ret}{hurt} || 0) + $r{hurt} if $r{hurt};
         $h->{ret}{xp}++ if $bt->over eq 'won';
     }
     if (my $p = $bt->{pet}) {
-        if ($p->{hp} > 0) { $p->{bond}++ if $bt->over eq 'won' }
+        if ($p->{hp} > 0) {
+            if ($bt->over eq 'won') {
+                $p->{bond}++;
+                if (my $c = skill_val($p, 'pet', 'lick')) { pet_mend($h, $c / 100); $bt->_heal($bt->{d}{hp} * $c / 100) }
+            }
+        }
         elsif ($h->{hard}) { $r{petlost} = $p->{n}; $h->{pet} = undef }
         else { $r{petdown} = $p->{n}; $p->{down} = 1 }
     }
@@ -366,7 +409,7 @@ sub autoplay ($bt) {
         if ($low && $heal) { $bt->act('skill', ab => $heal); next }
         my $pot = $low && first { $h->{con}{$_} } qw(heal3 heal2 heal1);
         if ($pot) { $bt->act('item', con => $pot); next }
-        my @buff = grep { $_->[4]{self} && !$_->[4]{mul} && !$bt->{st}{ $_->[4]{self}[0] } } @ab;
+        my @buff = grep { $_->[4]{boon} ? !$h->{boon}{ $_->[4]{boon} } : $_->[4]{self} && !$_->[4]{mul} && !$bt->{st}{ $_->[4]{self}[0] } } @ab;
         if (@buff && $bt->{round} < 3 && (@l > 2 || $l[0]{boss}) && !$low) { $bt->act('skill', ab => $buff[-1]); next }
         my ($best, $bs) = (undef, 1);
         for (@ab) { my $m = ($_->[4]{mul} || 0) * ($_->[3] eq 'all' ? @l : 1); ($best, $bs) = ($_, $m) if $m > $bs }

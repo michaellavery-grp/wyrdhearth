@@ -52,7 +52,7 @@ sub _fire ($g, $y0, $rows, $C) {    # a small heat simulation, drawn in ASCII
 }
 sub title ($g) {
     my $ui = $g->ui;
-    my @m = (['New hero', 'n'], ['Continue a chronicle', 'c'], ['How to play', 'h'], ['Hall of the Fallen', 'f'], ['Quit', 'q']);
+    my @m = (['New hero', 'n'], ['Continue a chronicle', 'c'], ['How to play', 'h'], ['Keepers of the Flame', 'k'], ['Hall of the Fallen', 'f'], ['Quit', 'q']);
     my $cur = $g->{save}->list ? 1 : 0;
     while (1) {
         my ($R, $C) = $ui->size;
@@ -85,7 +85,7 @@ sub title ($g) {
         next if $go ne 'q' && ($R < 24 || $C < 80);
         return if $go eq 'q';
         if ($go eq 'n') { $g->play if $g->create } elsif ($go eq 'c') { $g->play if $g->continue_game }
-        elsif ($go eq 'h') { $g->help } elsif ($go eq 'f') { $g->hall }
+        elsif ($go eq 'h') { $g->help } elsif ($go eq 'f') { $g->hall } elsif ($go eq 'k') { $g->keepers }
     }
 }
 sub help ($g) {
@@ -94,13 +94,15 @@ sub help ($g) {
         ['THE GOAL', 'yellow'], 'Grow strong, defeat the six Wardens in their lairs (&), take the Ember each one guards, then walk into the First Hearth and end the Unlit King.', '',
         ['MOVING', 'yellow'], 'Arrows or h j k l, and y u b n for diagonals. Walk onto a town (O), dungeon (>), wayshrine (+) or curiosity (?) to enter it.',
         'g  travel to a known place    m  world map', 'i  pack and gear              C  character', 'p  draughts and bandages      f  followers and orders', 'r  rest (camp kit helps)      t  tasks',
-        'c  cast a healing skill       e  your companion', '?  this help', 'B  build a hold (level 15)', 'S  save                       Q  save and quit', '',
+        'c  heal, or a lasting spell   e  your companion', '?  this help', 'B  build a hold (level 15)', 'S  save                       Q  save and quit', '',
         ['TASKS', 'yellow'], 'Notice boards in towns offer work. g lists your tasks first and takes you to each one; so does Enter in the task list (t). To cull foes, go to their region and choose the task again to hunt. The map (m) names every region and marks tasks with !.', '',
         ['DANGER', 'yellow'], 'The panel shows the level of the land you stand in. Two or more above your own is a bad idea. Nights are worse. Roads are safer. Foes match the level shown, give or take one, so easy land stays easy. Travelling with g keeps to safer paths: nothing much above your own level finds you there.', '',
         ['FIGHTING', 'yellow'], 'a attack, 1-6 or c for skills, d defend (halves blows, gathers focus), i items, o follower orders, f flee. Left and right choose a target. Every kind of foe has a weakness: the dead hate holy fire, beasts fear flame.', '',
         ['SHOOTING AND CASTING', 'yellow'], 'Underground you can strike from afar. a then a direction shoots a bow, looses a bolt from a staff or wand, or throws a dagger (short range). c casts a spell or skill, then asks for a direction. Enter instead of a direction picks the nearest foe. A sleeping target takes more harm; a wounded one comes running. In the open, archers and casters often strike before every foe has reached them.', '',
+        ['LASTING SPELLS', 'yellow'], 'Mages, clerics, shamans and necromancers have spells that hold for 12 or 24 hours, such as Mage Armour. Cast them with c before trouble starts. The panel counts down the hours. Attacks from afar are at full strength only against foes that have not noticed you, and half strength after that.', '',
         ['DUNGEONS', 'yellow'], 'A small letter is a lone foe; a CAPITAL is a pack. The panel lists who is in sight, how many, and how the fight looks: easy, fair, risky, hard or DEADLY. x explores by itself, and goes to meet anything awake; . waits. > walks to the stairs once seen. $ is a chest, ~ a fountain, B the hoard, guarded by the master (&). < leads back out.', '',
         ['COMPANIONS', 'yellow'], 'From level 3 a ranger can tame a wild animal and a mage can call a familiar: press e. Anyone else can buy a dog, cat or hawk in towns or from traders. Each kind has its own talent, and grows with you. Knocked out, it stays out of fights until healed. In a hardcore chronicle it can die.', '',
+        ['SKILLS OF OTHERS', 'yellow'], 'Followers and companions gain levels by winning battles with you. Each level, up to 10, they learn a skill or improve one. The first of each kind come first; more open at levels 4, 5, 7 and 8. Only two can be in use at a time, three from level 7: choose them with f or e, or pick a whole defensive or aggressive set.', '',
         ['HEALING OTHERS', 'yellow'], 'Most followers who fall are only wounded. They stay with you but sit out fights until healed. A night of rest heals everyone. In the wild or underground, press p: a bandage kit helps a companion or two followers, and a draught can be given to either. Paladins, clerics and shamans can also heal others with c.', '',
         ['GROWING', 'yellow'], 'Each level raises one attribute of your choice. At 8 you receive magic garb. At 9 you are called: a captain gets guards, a prophet gets cultists, a necromancer gets the necromancer\'s usual. At 10 your relic weapon finds you. At 15 press B in the wild to raise a hold of your own.', '',
         ['DYING', 'yellow'], 'In an ordinary chronicle you wake in town, poorer. In a HARDCORE chronicle you die, the save is erased, and your name is carved in the Hall of the Fallen.'], w => 74);
@@ -111,6 +113,14 @@ sub hall ($g) {
     $g->ui->menu(title => 'Hall of the Fallen', items => [map { my $e = $_; {
         t => sprintf('%5d  %-18s level %-2d %s', $e->{score}, $e->{name}, $e->{lvl}, $e->{won} ? '*' : ''), c => $e->{won} ? 'yellow' : 'white',
         d => [[$e->{name}, 'yellow'], "$RACE{$e->{race}}{n} $CLASS{$e->{cls}}{n}, level $e->{lvl}", $e->{title} || (), '', $e->{fate}, "Day $e->{day}. $e->{kills} foes slain.", ($e->{hard} ? ['Hardcore', 'red'] : ())] } } @$l]);
+}
+sub keepers ($g) {    # those who finished the story
+    my $l = $g->{save}->keepers;
+    return $g->ui->say('Keepers of the Flame', 'Nobody has rekindled the First Hearth yet. The page is ready, and somebody has sharpened a pen.') unless @$l;
+    $g->ui->menu(title => 'Keepers of the Flame', items => [map { my $e = $_; {
+        t => sprintf('%5d  %-18s day %d', $e->{score}, $e->{name}, $e->{day}), c => $e->{hard} ? 'orange' : 'yellow',
+        d => [['       )', 'f4'], ['      ( )', 'f3'], ['     (_*_)', 'f2'], '', [$e->{name}, 'yellow'], "$RACE{$e->{race}}{n} $CLASS{$e->{cls}}{n}, level $e->{lvl}", ($e->{title} ? [$e->{title}, 'orange'] : ()), '', $e->{fate}, "$e->{kills} foes slain" . (defined $e->{deaths} ? ", fallen $e->{deaths} times." : '.'),
+            ($e->{hold} ? "The fire burns at $e->{hold}." : ()), ($e->{pet} ? "With $e->{pet}." : ()), ($e->{hard} ? ['Hardcore: never fell once.', 'red'] : ())] } } @$l]);
 }
 sub continue_game ($g) {
     while (1) {
@@ -124,6 +134,7 @@ sub continue_game ($g) {
         return 0 unless defined $i;
         if ($k eq 'X') { $g->{save}->remove($l[$i][1]) if $g->ui->confirm('Erase', "Erase the chronicle of $l[$i][1]{h}{name} for good?"); next }
         $g->{S} = $l[$i][1];
+        skill_tidy($g->h);
         if (delete $g->{S}{infight}) {
             my $h = $g->h;
             $h->{hp} = max(1, int($h->{hp} * .25)); $h->{gold} = int($h->{gold} * .75);
@@ -284,6 +295,7 @@ sub draw ($g) {    # the overworld
         my ($r, $c) = ($s->{y} - $oy, $s->{x} - $ox);
         next if !$s->{known} || $r < 0 || $c < 0 || $r >= $vh || $c >= $vw;
         my $l = $SITE_LOOK{ $s->{t} };
+        $l = ['H', 'f4'] if $s->{t} eq 'H' && $g->h->{won};    # the First Fire can be seen from afar
         $ui->put($r, $c, $l->[0], $s->{done} ? 'grey' : $l->[1], 1);
     }
     $ui->put($S->{y} - $oy, $S->{x} - $ox, '@', 'white', 3);
@@ -316,6 +328,7 @@ sub panel ($g, $x, $R, @place) {
     $h->{lvl} < $MAX_LEVEL ? $ui->bar($y++, $x + 1, 26, $h->{xp}, xp_need($h->{lvl}), 'tan', "Exp $h->{xp}/" . xp_need($h->{lvl})) : $line->('Exp: at the summit', 'tan');
     $line->(sprintf('Power %d  Armour %d', $d->{power}, $d->{arm}));
     $line->("Gold $h->{gold}" . ($h->{bless} > 0 ? '  Blessed' : ''), 'yellow');
+    $line->("$BOON{$_}{n} $h->{boon}{$_}h", $h->{boon}{$_} <= 3 ? 'orange' : 'ice') for sort keys %{ $h->{boon} || {} };
     if ($h->{ret}) {
         my (undef, $o, $m) = calling($h);
         my $u = muster($h);
@@ -376,6 +389,7 @@ sub pass ($g, $hours, $heal = .025) {
     $h->{fp} = min($d->{fp}, $h->{fp} + ceil($d->{fp} * $heal * 2 * $hours));
     if (my $p = $h->{pet}) { $p->{hp} = min(pet_max($h), $p->{hp} + ceil(pet_max($h) * $heal * $hours)) unless $p->{down}; }
     party_rest($h) if $hours >= 6;
+    $g->log("Your $_ fades.", 'orange') for boon_tick($h, $hours);
     $S->{hour} += $hours;
     while ($S->{hour} >= 24) { $S->{hour} -= 24; $S->{day}++; $g->daily }
 }
@@ -489,7 +503,7 @@ sub world_map ($g) {
         } }
         for my $s (sort { ($a->{t} =~ /[TWKH]/ ? 1 : 0) <=> ($b->{t} =~ /[TWKH]/ ? 1 : 0) } grep { $_->{known} } @{ $w->{sites} }) {
             my ($r, $c) = (int($s->{y} / $fy) + 1, $x0 + int($s->{x} / $fx));
-            $ui->put($r, $c, $SITE_LOOK{ $s->{t} }[0], $s->{done} ? 'grey' : $SITE_LOOK{ $s->{t} }[1], 1);
+            $ui->put($r, $c, $SITE_LOOK{ $s->{t} }[0], $s->{done} ? 'grey' : $s->{t} eq 'H' && $g->h->{won} ? 'f4' : $SITE_LOOK{ $s->{t} }[1], 1);
             $ui->put($r, $c + 2, substr($s->{n}, 0, max(0, $C - $c - 3)), 'yellow') if $s->{t} =~ /[TH]/ && $c + 3 < $C;
         }
         for my $a (@aim) { $ui->put(int($a->{y} / $fy) + 1, $x0 + int($a->{x} / $fx), '!', 'white', 3) }
@@ -697,6 +711,7 @@ sub _spoils ($g, $bt, $foes) {    # settle a finished fight
     my (undef, $one, $many) = calling($h);
     $g->log(plural($r->{lost}, $one, $many) . ' fell.', 'red') if $r->{lost};
     $g->log(plural($r->{hurt}, $one, $many) . ' wounded.', 'orange') if $r->{hurt};
+    $g->log("$r->{upby}: " . plural($r->{up}, $one, $many) . ' back up already.', 'lime') if $r->{up};
     if ($r->{petlost}) { $g->log("$r->{petlost} is dead.", 'red'); $g->ui->say('Goodbye', "$r->{petlost} does not get up. You carry the small weight of it to somewhere quiet, and take longer over the stones than you need to.") if $end ne 'dead' }
     $g->log("$r->{petdown} is down, and needs a bandage, a draught or a night of rest.", 'red') if $r->{petdown};
     die { dead => 'slain by ' . ($bt->{killer} || 'misfortune') } if $end eq 'dead';
@@ -719,11 +734,12 @@ sub _spoils ($g, $bt, $foes) {    # settle a finished fight
     $g->ui->say('Victory!', \@l, w => 52) if $bt->{tell};
     $g->loot($_) for @{ $got->{items} };
     $g->xp($r->{xp});
+    $g->grow($_) for qw(ret pet);
     return 'won';
 }
-sub _record ($g, $fate) {
+sub _record ($g, $fate, %more) {
     my ($h, $S) = ($g->h, $g->{S});
-    $g->{save}->record({ (map { $_ => $h->{$_} } qw(name race cls lvl kills hard won)), title => $h->{ret} ? (calling($h))[0] : '', fate => $fate, day => $S->{day}, score => score($h, $S->{day}) });
+    $g->{save}->record({ (map { $_ => $h->{$_} } qw(name race cls lvl kills hard won)), title => $h->{ret} ? (calling($h))[0] : '', fate => $fate, day => $S->{day}, score => score($h, $S->{day}), %more });
 }
 sub _death ($g, $cause) {    # returns true if the chronicle is over
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
@@ -767,9 +783,9 @@ sub victory ($g) {
     $g->ui->say('The First Hearth', ['The Unlit King comes apart like burned paper. Beneath the ash of him there is a hearth, cold, and very small. You had expected it to be larger.', '',
         'You set the six Embers in it, one by one. Nothing happens. Then you remember, and breathe.', '', ['It catches.', 'orange'], '',
         "Behind you your $many have gone very quiet. Far off, in " . $S->{w}{sites}[ $S->{home} ]{n} . ', somebody opens a shutter to see what that light is.', '',
-        ($h->{hold} ? "You will have to be going. There is a fire to see to at $h->{hold}{name}." : 'It occurs to you that you have nowhere in particular to be. It is a wonderful feeling.'), '',
-        ["$h->{name} rekindled the First Hearth on day $S->{day}, at level $h->{lvl}. Score " . score($h, $S->{day}) . '.', 'yellow'], 'You may keep wandering.'], w => 66);
-    $g->_record("Rekindled the First Hearth on day $S->{day}.");
+        ($h->{hold} ? "And in the hills above $h->{hold}{name}, with nobody near it, a flame stands up on the roof. You will have to be going. There is a fire to see to." : 'It occurs to you that you have nowhere in particular to be. It is a wonderful feeling.'), '',
+        ["$h->{name} rekindled the First Hearth on day $S->{day}, at level $h->{lvl}. Score " . score($h, $S->{day}) . '.', 'yellow'], 'Your name is written among the Keepers of the Flame. You may keep wandering' . ($h->{hold} ? ', and the First Fire is waiting at home.' : '. Raise a hold, and the First Fire will find it.')], w => 66);
+    $g->_record("Rekindled the First Hearth on day $S->{day}.", keeper => 1, deaths => $h->{deaths}, ($h->{hold} ? (hold => hold_name($h->{hold})) : ()), ($h->{pet} ? (pet => "$h->{pet}{n} the $PET{ $h->{pet}{k} }{n}") : ()));
     $g->log('The First Hearth burns again.', 'orange');
 }
 
@@ -864,6 +880,76 @@ sub orders ($g) {
     my ($i) = $g->ui->menu(title => 'Orders', cur => (first { $o[$_][0] eq $h->{order} } 0 .. 2), items => [map { { t => $_->[1] . ($_->[0] eq $h->{order} ? '  (now)' : ''), d => [$_->[2]] } } @o]);
     $h->{order} = $o[$i][0] if defined $i;
 }
+sub _band_name ($g, $w) { my $h = $g->h; $w eq 'pet' ? $h->{pet}{n} : 'Your ' . (calling($h))[2] }
+sub grow ($g, $w) {    # followers or companion may have gained a level: choose what they learn
+    my $h = $g->h;
+    my $r = $h->{$w} or return;
+    if ($w eq 'ret' && (my $t = ret_tier($h)) > ($r->{tier} || 0)) {    # a new name
+        my ($was, $now) = map { (calling($h, $_))[2] } $r->{tier} || 0, $t;
+        $r->{tier} = $t;
+        $g->ui->say('A new name', [pick('It starts as a joke at the campfire. By morning nobody is laughing.', 'A child in the last village called them that, and it stuck.', 'Nobody decided it. One day it was simply what they were called.', 'There is a song about them now. Some of it is true.'), '',
+            "Your $was are now known as", [$now, 'orange'], '', $t > 1 ? 'There is no higher name. People will tell stories about these.' : 'They stand a little straighter.']);
+        $g->log("Your $was are now known as $now.", 'orange');
+    }
+    my $lv = skill_level($h, $w);
+    return if $lv <= ($r->{told} || 1);
+    $r->{told} = $lv;
+    $g->log($g->_band_name($w) . ($w eq 'pet' ? ' reaches' : ' reach') . " level $lv.", 'yellow');
+    1 while $g->learn($w);
+}
+sub learn ($g, $w) {    # spend one point; false when done
+    my $h = $g->h;
+    my $free = skill_free($h, $w);
+    my @s = grep { ($h->{$w}{sk}{ $_->[0] } || 0) < 3 } @{ skill_list($h, $w) };
+    return 0 if $free < 1 || !@s;
+    $g->ui->clear;
+    my ($i) = $g->ui->menu(title => $g->_band_name($w) . ': level ' . skill_level($h, $w) . ', ' . plural($free, 'point') . ' to spend', help => 'Enter learns. Esc: decide later', items => [map {
+        my ($k, $n, $kind) = @$_;
+        my $l = $h->{$w}{sk}{$k} || 0;
+        my $from = $l ? 0 : skill_from($w, $k, $h);
+        $from > skill_level($h, $w) ? { t => "$n (level $from)", off => 1, d => [["$n 1", 'grey'], $kind eq 'd' ? 'Defence' : 'Attack', '', skill_text($w, $k, 1), '', ["Opens at level $from.", 'yellow']] } :
+        { t => $l ? "$n $l to " . ($l + 1) : "Learn $n", c => $kind eq 'd' ? 'ice' : 'orange', d => [["$n " . ($l + 1), 'yellow'], $kind eq 'd' ? ['Defence', 'ice'] : ['Attack', 'orange'], '', skill_text($w, $k, $l + 1), ($l ? ('', ['Now: ' . skill_text($w, $k, $l), 'grey']) : ())] } } @s]);
+    return 0 unless defined $i;
+    my $k = $s[$i][0];
+    skill_learn($h, $w, $k);
+    $g->log($g->_band_name($w) . ($w eq 'pet' ? ' learns ' : ' learn ') . "$s[$i][1] $h->{$w}{sk}{$k}.", 'lime');
+    return skill_free($h, $w) > 0;
+}
+sub skills ($g, $w) {    # which of the learned skills are in use
+    my ($h, $ui) = ($g->h, $g->ui);
+    my $cur = 0;
+    my $men = $w eq 'ret';
+    while (1) {
+        my $r = $h->{$w};
+        my ($free, $max) = (skill_free($h, $w), skill_slots($h, $w));
+        my @on = @{ $r->{on} || [] };
+        my @k = grep { $r->{sk}{ $_->[0] } } @{ skill_list($h, $w) };
+        my $next = first { $_ > ($men ? $r->{xp} : $r->{bond}) } @SKILL_AT;
+        my @m = (['learn', { t => $free ? 'Learn (' . plural($free, 'point') . ')' : 'Learn (no points)', off => $free < 1, c => 'yellow', d => ['Winning battles beside you raises their level. Each level gives a point to learn a skill or improve one.', $next ? "Next level at $next battles won." : 'They have reached the highest level.'] }],
+            ['d', { t => 'Set: defensive', off => !@k, c => 'ice', d => ['Use the best defence skills, then fill up with others.', ($men ? 'Also orders them to guard you.' : ())] }],
+            ['a', { t => 'Set: aggressive', off => !@k, c => 'orange', d => ['Use the best attack skills, then fill up with others.', ($men ? 'Also orders them to strike.' : ())] }]);
+        for (@k) {
+            my ($k, $n, $kind) = @$_;
+            my $l = $r->{sk}{$k};
+            my $use = grep { $_ eq $k } @on;
+            push @m, [$k, { t => sprintf('[%s] %s %d', $use ? 'x' : ' ', $n, $l), c => $kind eq 'd' ? 'ice' : 'orange', d => [["$n $l", 'yellow'], skill_text($w, $k, $l), '', $use ? 'In use. Enter rests it.' : 'Enter puts it to use.'] }];
+        }
+        $ui->clear;
+        my ($i) = $ui->menu(title => $g->_band_name($w) . ': level ' . skill_level($h, $w) . ', ' . @on . " of $max skills in use", cur => $cur, items => [map { $_->[1] } @m], help => 'Blue defends, orange attacks. Esc goes back');
+        return unless defined $i;
+        $cur = $i;
+        my $k = $m[$i][0];
+        if ($k eq 'learn') { 1 while $g->learn($w) }
+        elsif ($k =~ /^[da]$/) { skill_set($h, $w, $k); $h->{order} = $k eq 'd' ? 'guard' : 'strike' if $men }
+        elsif (grep { $_ eq $k } @on) { $r->{on} = [grep { $_ ne $k } @on] }
+        elsif (@on >= $max) { $ui->say('Skills', "Only $max at a time" . ($max < 3 ? ', or 3 from level 7' : '') . '. Rest another one first.') }
+        else { $r->{on} = [@on, $k] }
+    }
+}
+sub skill_line ($g, $w) {
+    my $r = $g->h->{$w};
+    return 'Level ' . skill_level($g->h, $w) . '. In use: ' . (join(', ', map { skill_of($w, $_)->[1] . " $r->{sk}{$_}" } @{ $r->{on} || [] }) || 'no skills') . '.';
+}
 sub followers ($g) {
     my $h = $g->h;
     return $g->ui->say('Followers', "Nobody follows you yet, unless you count the crow. At level $CALLING_LEVEL, a " . lc("$RACE{$h->{race}}{n} $CLASS{$h->{cls}}{n}") . ' may become ' . (calling($h))[0] . '.') unless $h->{ret};
@@ -878,9 +964,9 @@ sub followers ($g) {
     push @where, sprintf('%4d on guard at %s', $u->{home}, $k->{name}) if $k;
     push @where, sprintf('%4d away until day %d: %s', $u->{out}, $e->{back}, lcfirst $EXPED[ $e->{i} ][0]) if $u->{out};
     push @where, sprintf('%4d back from an expedition, waiting at %s', $u->{back}, $k->{name}) if $u->{back};
-    my ($i) = $g->ui->menu(title => $t, text => join("\n", @where, '', "They are $rk->[0] ($h->{ret}{xp} battles): $hp health, " . sprintf('%.0f', $dm) . ' damage each.', $STYLE{ $CLASS{ $h->{cls} }{style} }{d}, wages($h) ? 'Pay: ' . wages($h) . ' gold a day.' : 'They ask no pay.'),
-        items => [{ t => 'Give orders (now: ' . { strike => 'strike', guard => 'guard me', hold => 'hold back' }->{ $h->{order} } . ')' }, { t => "Send one $one home for good", off => $h->{ret}{n} < 1 }]);
+    my ($i) = $g->ui->menu(title => $t, text => join("\n", @where, '', "They are $rk->[0] ($h->{ret}{xp} battles): $hp health, " . sprintf('%.0f', $dm) . ' damage each.', $STYLE{ $CLASS{ $h->{cls} }{style} }{d}, $g->skill_line('ret'), wages($h) ? 'Pay: ' . wages($h) . ' gold a day.' : 'They ask no pay.'),
+        items => [{ t => 'Give orders (now: ' . { strike => 'strike', guard => 'guard me', hold => 'hold back' }->{ $h->{order} } . ')' }, { t => 'Skills' . (skill_free($h, 'ret') > 0 ? ' (' . plural(skill_free($h, 'ret'), 'point') . ' to spend)' : '') }, { t => "Send one $one home for good", off => $h->{ret}{n} < 1 }]);
     return unless defined $i;
-    $i ? $g->ui->confirm('Dismiss', 'Are you sure?') && $h->{ret}{n}-- : $g->orders;
+    if ($i == 0) { $g->orders } elsif ($i == 1) { $g->skills('ret') } elsif ($g->ui->confirm('Dismiss', 'Are you sure?')) { $h->{ret}{n}-- }
 }
 1;

@@ -6,8 +6,8 @@ use warnings;
 use Exporter 'import';
 our @EXPORT = qw(@ATTR %ATTR_NAME %RACE @RACES %CLASS @CLASSES %CALLING %STYLE @RANKS
     %BIOME @BIOMES %MONSTER %WARDEN %FAMILY @PREFIX %ART @RARITY %WEAPON %REACH @WT %SLOT_NAME @SLOTS
-    %ARMOUR_BASE %AFFIX %WORTH @UNIQUE %RELIC %GARB %CONSUM @EVENTS %HOLD @HOLDS %ROOM @ROOMS
-    %HAUL %DTHEME @EXPED %STATUS %PET %PET_FROM %PET_ART @PET_NAME @PET_LOOK @BOND);
+    %ARMOUR_BASE %AFFIX %WORTH @UNIQUE %RELIC %GARB %CONSUM @EVENTS %HOLD @HOLDS %ROOM @ROOMS %YARD @WALLS %GLINT
+    %HAUL %DTHEME @EXPED %STATUS %PET %PET_FROM %PET_ART @PET_NAME @PET_LOOK @BOND %SKILL @SKILL_AT %SKILL_FROM %RISE %BOON);
 
 our @ATTR = qw(mig agi vig wit spi pre);
 our %ATTR_NAME = (mig => 'Might', agi => 'Agility', vig => 'Vigour',
@@ -87,8 +87,8 @@ our %CLASS = (
         weap => [qw(staff wand)], start => 'staff', hold => 'tower', style => 'spell', join => 'drift',
         d => 'Glass bones, terrible fire. The strongest spells in the land.', ab => [
         [1, 'Cinderbolt', 4, 'one', { mul => 1.8, el => 'fire', fx => ['burn', 30, 3] }, 'A bolt of clinging flame.'],
-        [3, 'Rime', 6, 'one', { mul => 1.4, el => 'frost', fx => ['chill', 90, 3] }, 'Frost that slows the blood.'],
-        [5, 'Runeward', 8, 'self', { self => ['ward', 4] }, 'A shell of glyphs soaks harm.'],
+        [3, 'Mage Armour', 10, 'self', { boon => 'magearm' }, 'Woven air, buttoned to the neck.'],
+        [5, 'Burning Runes', 12, 'self', { boon => 'runes' }, 'Whatever strikes you reads them, briefly.'],
         [8, 'Chain Storm', 12, 'all', { mul => 1.3, el => 'storm' }, 'Lightning, introduced to everyone.'],
         [12, 'Slow Hour', 14, 'all', { mul => 0.5, el => 'arcane', fx => ['stun', 55, 1] }, 'Time stumbles.'],
         [16, 'Starfall', 24, 'all', { mul => 2.2, el => 'arcane' }, 'Point at the sky. Point at them.']] },
@@ -97,28 +97,40 @@ our %CLASS = (
         d => 'Keeper of the last lamps. Mends, wards and endures.', ab => [
         [1, 'Mend', 5, 'self', { heal => 0.32 }, 'Restore 32% of your health.'],
         [1, 'Lamplight', 4, 'one', { mul => 1.6, el => 'holy' }, 'A lance of clean light.'],
-        [5, 'Sanctuary', 8, 'self', { self => ['guard', 4] }, 'A circle evil is reluctant to cross.'],
+        [5, 'Lamp\'s Blessing', 12, 'self', { boon => 'lamp' }, 'A small light that walks a step ahead of you.'],
         [8, 'Sunburst', 11, 'all', { mul => 1.15, el => 'holy' }, 'Noon, all at once.'],
-        [12, 'Litany', 12, 'self', { heal => 0.2, self => ['regen', 6] }, 'Mend a little, every turn.'],
+        [12, 'Vigil', 16, 'self', { boon => 'vigil' }, 'Somebody, somewhere, is staying awake for you.'],
         [16, 'Wrath of Lamps', 20, 'all', { mul => 1.8, el => 'holy', fx => ['burn', 60, 3] }, 'Mercy has a limit.']] },
     shaman => { n => 'Shaman', healer => 1, far => 1, key => 'spi', hp => 27, hpl => 8, fp => 16, fpl => 4, arm => 2, shield => 0,
         weap => [qw(staff axe)], start => 'staff', hold => 'lodge', style => 'hex', join => 'drift',
         d => 'Speaks with storm, bone and root. They speak back.', ab => [
         [1, 'Storm Lash', 4, 'one', { mul => 1.65, el => 'storm' }, 'A whip of blue-white light.'],
         [3, 'Spirit Balm', 6, 'self', { heal => 0.16, self => ['regen', 4] }, 'Ancestors stitch the wound.'],
-        [5, 'Bone Hex', 7, 'all', { mul => 0.5, el => 'shadow', fx => ['weak', 90, 3] }, 'Their arms forget their strength.'],
-        [8, 'Wolf Skin', 9, 'self', { self => ['might', 4] }, 'Something else looks out of your eyes.'],
+        [5, 'Bramble Coat', 12, 'self', { boon => 'bramble' }, 'It grows as you walk, and it does not like being touched.'],
+        [8, 'Wolf Skin', 14, 'self', { boon => 'wolf' }, 'Something else looks out of your eyes.'],
         [12, 'Earthwrath', 13, 'all', { mul => 1.45, el => 'nature', fx => ['stun', 25, 1] }, 'The ground objects.'],
         [16, 'Thunderhead', 20, 'one', { mul => 3.4, el => 'storm', fx => ['stun', 40, 1] }, 'The whole storm, one address.']] },
     necromancer => { n => 'Necromancer', far => 1, key => 'wit', hp => 24, hpl => 8, fp => 18, fpl => 5, arm => 1, shield => 0,
         weap => [qw(scythe staff)], start => 'scythe', hold => 'barrow', style => 'horde', join => 'raise',
         d => 'Death is a door, and you have the key, a scythe and a schedule.', ab => [
         [1, 'Grave Touch', 4, 'one', { mul => 1.45, el => 'shadow', drain => 0.3 }, 'Steal warmth. Heal from the harm.'],
-        [3, 'Rot', 6, 'one', { mul => 0.8, el => 'nature', fx => ['poison', 100, 4] }, 'It spreads politely, then not.'],
-        [5, 'Bone Ward', 8, 'self', { self => ['ward', 4] }, 'Ribs, mostly. Not yours.'],
+        [3, 'Blood Pact', 10, 'self', { boon => 'pact' }, 'Signed in triplicate, all of it yours.'],
+        [5, 'Bone Armour', 12, 'self', { boon => 'bonearm' }, 'Ribs, mostly. Not yours.'],
         [8, 'Wail', 11, 'all', { mul => 1.05, el => 'shadow', fx => ['weak', 60, 3] }, 'All your dead speak at once.'],
         [12, 'Soul Harvest', 14, 'all', { mul => 1.1, el => 'shadow', drain => 0.2 }, 'Reap the row.'],
         [16, 'Unmake', 20, 'one', { mul => 3.0, el => 'shadow', exec => 1.0 }, 'There was never anyone there.']] },
+);
+
+# Lasting spells: n name, h hours, b: bonus => [base, more per level]. Kept in {boon}{key} = hours left.
+our %BOON = (
+    magearm => { n => 'Mage Armour', h => 24, b => { arm => [4, 1.2], ward => [6, 0] } },
+    runes   => { n => 'Burning Runes', h => 12, b => { thorn => [3, .9] } },
+    lamp    => { n => 'Lamp\'s Blessing', h => 24, b => { pow => [8, 0], dodge => [3, 0] } },
+    vigil   => { n => 'Vigil', h => 12, b => { regen => [2, .5], arm => [2, .5] } },
+    bramble => { n => 'Bramble Coat', h => 24, b => { arm => [3, .7], thorn => [2, .4] } },
+    wolf    => { n => 'Wolf Skin', h => 12, b => { pow => [10, 0], crit => [5, 0] } },
+    pact    => { n => 'Blood Pact', h => 12, b => { leech => [6, 0], pow => [10, 0] } },
+    bonearm => { n => 'Bone Armour', h => 24, b => { arm => [4, 1], thorn => [1, .3] } },
 );
 
 # ---------------------------------------------------------------- callings
@@ -188,6 +200,31 @@ our %CALLING = (
         shaman  => ['Ash-Seer', 'ash-dancer', 'ash-dancers', 'Dancers circle your cold campfire until it is no longer cold.'],
         necromancer => ['The Unextinguished', 'cinder-wight', 'cinder-wights', 'Skeletons sit up in the ash, each with a small coal where the heart was.'] },
 );
+# Followers earn new names: once they are seasoned, and again as legends. one|many|one|many; the many are
+# at most 15 long, to fit the panel.
+our %RISE = (
+    human => { warrior => 'man-at-arms|men-at-arms|banneret|bannerets', paladin => 'knight errant|knights errant|lion knight|lion knights',
+        ranger => 'marcher|marchers|far-rider|far-riders', rogue => 'shadowhand|shadowhands|nameless|nameless', mage => 'adept|adepts|battle-mage|battle-mages',
+        cleric => 'lantern monk|lantern monks|lamp saint|lamp saints', shaman => 'thornfolk|thornfolk|oakfolk|oakfolk', necromancer => 'grave knight|grave knights|unforgotten|unforgotten' },
+    elf => { warrior => 'storm-dancer|storm-dancers|sword-poet|sword-poets', paladin => 'moon-knight|moon-knights|dawn-knight|dawn-knights',
+        ranger => 'leafshadow|leafshadows|silent one|silent ones', rogue => 'night-moth|night-moths|death\'s-head|death\'s-heads', mage => 'star-weaver|star-weavers|comet-caller|comet-callers',
+        cleric => 'cantor|cantors|white voice|white voices', shaman => 'elder dryad|elder dryads|walking oak|walking oaks', necromancer => 'pale duke|pale dukes|grave prince|grave princes' },
+    dwarf => { warrior => 'shieldbreaker|shieldbreakers|ironbeard|ironbeards', paladin => 'oathkeeper|oathkeepers|living oath|living oaths',
+        ranger => 'dark-walker|dark-walkers|lampless one|lampless ones', rogue => 'lockbreaker|lockbreakers|vault-ghost|vault-ghosts', mage => 'rune-binder|rune-binders|thunder-smith|thunder-smiths',
+        cleric => 'hammer-priest|hammer-priests|anvil saint|anvil saints', shaman => 'stone-shaper|stone-shapers|mountain-voice|mountain-voices', necromancer => 'tomb-thane|tomb-thanes|old king|old kings' },
+    orc => { warrior => 'red reaver|red reavers|doom-reaver|doom-reavers', paladin => 'ash-sworn|ash-sworn|unburnt|unburnt',
+        ranger => 'dire-rider|dire-riders|alpha|alphas', rogue => 'heart-cutter|heart-cutters|last whisper|last whispers', mage => 'flame-caller|flame-callers|pyre-tongue|pyre-tongues',
+        cleric => 'war-drummer|war-drummers|thunderer|thunderers', shaman => 'blood-seer|blood-seers|moon-mad|moon-mad', necromancer => 'skull reaver|skull reavers|bone colossus|bone colossi' },
+    halfling => { warrior => 'gatekeeper|gatekeepers|shire-lion|shire-lions', paladin => 'kettle knight|kettle knights|hearth-hero|hearth-heroes',
+        ranger => 'stag-stalker|stag-stalkers|royal poacher|royal poachers', rogue => 'master burglar|master burglars|dragon-robber|dragon-robbers', mage => 'illusionist|illusionists|actual wizard|actual wizards',
+        cleric => 'feast-warden|feast-wardens|saint of pies|saints of pies', shaman => 'hive-speaker|hive-speakers|queen\'s own|queen\'s own', necromancer => 'great-uncle|great-uncles|grand ancestor|grand ancestors' },
+    goblin => { warrior => 'big bruiser|big bruisers|boss bruiser|boss bruisers', paladin => 'copper knight|copper knights|gilt knight|gilt knights',
+        ranger => 'beast-rider|beast-riders|monster-herd|monster-herds', rogue => 'super-sneak|super-sneaks|nobody|nobodies', mage => 'bomb-juggler|bomb-jugglers|crater-maker|crater-makers',
+        cleric => 'sock-abbot|sock-abbots|spoon saint|spoon saints', shaman => 'cap-bearer|cap-bearers|walking morel|walking morels', necromancer => 'double-stitch|double-stitches|masterpiece|masterpieces' },
+    emberkin => { warrior => 'blaze-guard|blaze-guards|furnace lord|furnace lords', paladin => 'pyre-knight|pyre-knights|tenth flame|tenth flames',
+        ranger => 'cinderjack|cinderjacks|wildfire|wildfires', rogue => 'sun-thief|sun-thieves|dawn-thief|dawn-thieves', mage => 'flame-scribe|flame-scribes|ash-prophet|ash-prophets',
+        cleric => 'beacon-keeper|beacon-keepers|lighthouse|lighthouses', shaman => 'flame-dancer|flame-dancers|phoenix|phoenixes', necromancer => 'ember-wight|ember-wights|undying coal|undying coals' },
+);
 # soak: chance that a foe aims at them instead of you
 our %STYLE = (
     guard  => { hp => 1.25, dmg => 0.95, soak => 48, d => 'They hold the line and take blows meant for you.' },
@@ -199,6 +236,80 @@ our %STYLE = (
     horde  => { hp => 1.00, dmg => 0.75, soak => 50, d => 'They shamble in front. They do not mind.' },
 );
 our @RANKS = (['green', 0, 1.0], ['blooded', 12, 1.15], ['seasoned', 30, 1.3], ['veteran', 60, 1.5], ['fabled', 110, 1.75]);
+
+# Skills of followers, by the hero's class, and of companions (pet): [key, name, d(efence) or a(ttack),
+# text, value at level 1-3, effect, element, words for the log]. A key means the same skill in every list.
+# Effects of follower skills: wall less harm to them; evade blows at them miss; cover they draw more blows;
+# shield stops blows at you; medic; prayer heals you; opening hits all in round one; bolt and burst, one turn
+# in four, hit the strongest or all; slow, stun, weak, poison. Points come at each number of won battles in @SKILL_AT.
+our @SKILL_AT = (5, 12, 20, 30, 45, 60, 85, 110, 145);    # so level 10 is the highest
+our %SKILL_FROM = (d => [2, 4, 7], a => [2, 5, 8]);    # the level that opens the first, second and third of each kind
+my $MEDIC = ['medic', 'Field Medic', 'd', 'After a fight, each of the newly wounded has a %d%% chance to be back up at once.', 15, 25, 40, 'medic'];
+our %SKILL = (
+    warrior => [
+        ['lock', 'Lock Shields', 'd', 'Blows that land on them do %d%% less harm.', 10, 18, 25, 'wall'],
+        ['guard', 'Bodyguard', 'd', 'They step in front of %d%% more of the blows meant for you.', 6, 10, 15, 'cover'],
+        ['walkoff', 'Walk It Off', 'd', 'After a fight, each of the newly wounded has a %d%% chance to insist it is only a scratch.', 15, 25, 40, 'medic'],
+        ['cry', 'War Cry', 'a', 'Each turn, a %d%% chance to shake the strongest foe: 30%% less damage for two turns.', 12, 18, 24, 'weak'],
+        ['cleave', 'Cleave', 'a', 'One turn in four, wide swings hit every foe for %d%% of their damage.', 25, 38, 50, 'burst', 'phys', 'cleave into'],
+        ['charge', 'Charge', 'a', 'In the first round they run at every foe for %d%% of their damage.', 25, 40, 55, 'opening', 'phys', 'charge']],
+    paladin => [
+        ['wall', 'Shield Wall', 'd', 'Blows that land on them do %d%% less harm.', 10, 18, 25, 'wall'],
+        $MEDIC,
+        ['prayer', 'Battle Prayer', 'd', 'Heals you for %.1f%% of your health every turn.', 0.8, 1.4, 2, 'prayer', '', 'pray'],
+        ['smite', 'Smite', 'a', 'One turn in four, a second blow of holy fire for %d%% of their damage.', 45, 70, 95, 'bolt', 'holy', 'smite'],
+        ['volley', 'Opening Volley', 'a', 'In the first round they also hit every foe for %d%% of their damage.', 25, 40, 55, 'opening', 'phys', 'open with a volley at'],
+        ['hamstring', 'Hamstring', 'a', 'Each turn, a %d%% chance to slow a foe, which may then lose its turn.', 10, 16, 22, 'slow']],
+    ranger => [
+        ['bark', 'Barkskin', 'd', 'Their skin turns to bark: blows that land on them do %d%% less harm.', 10, 18, 25, 'wall'],
+        ['camo', 'Camouflage', 'd', 'Blows aimed at them have a %d%% chance to hit nothing but leaves.', 10, 18, 25, 'evade'],
+        $MEDIC,
+        ['snipe', 'Snipe', 'a', 'One turn in four, a careful shot at the strongest foe for %d%% of their damage.', 45, 70, 95, 'bolt', 'phys', 'snipe'],
+        ['hail', 'Hail of Arrows', 'a', 'One turn in four, arrows hit every foe for %d%% of their damage.', 25, 38, 50, 'burst', 'phys', 'rain arrows on'],
+        ['sky', 'Blacken the Sky', 'a', 'In the first round every bow looses at once: all foes take %d%% of their damage.', 25, 40, 55, 'opening', 'phys', 'blacken the sky above']],
+    rogue => [
+        ['smoke', 'Smoke Bomb', 'd', 'Blows aimed at them have a %d%% chance to hit only smoke.', 10, 18, 25, 'evade'],
+        ['decoy', 'Decoy', 'd', 'A blow meant for you has a %d%% chance to hit your hat on a stick instead.', 5, 8, 12, 'shield', '', 'Your hat, on a stick, fools'],
+        ['surgeon', 'Back-Alley Surgeon', 'd', 'After a fight, each of the newly wounded has a %d%% chance to be sewn up at once, no questions asked.', 15, 25, 40, 'medic'],
+        ['venom', 'Poisoned Blades', 'a', 'Each turn, a %d%% chance to poison the strongest foe for three turns.', 15, 22, 30, 'poison'],
+        ['backstab', 'From Behind', 'a', 'One turn in four, a knife in the back of the strongest foe for %d%% of their damage.', 45, 70, 95, 'bolt', 'phys', 'backstab'],
+        ['caltrops', 'Caltrops', 'a', 'Each turn, a %d%% chance to slow a foe, which may then lose its turn.', 10, 16, 22, 'slow']],
+    mage => [
+        ['shield', 'Shield', 'd', 'A blow meant for you has a %d%% chance to stop on a pane of light.', 5, 8, 12, 'shield', '', 'A pane of light stops'],
+        ['armour', 'Mage Armour', 'd', 'Blows that land on them do %d%% less harm.', 10, 18, 25, 'wall'],
+        ['blur', 'Blur', 'd', 'Blows aimed at them have a %d%% chance to miss.', 10, 18, 25, 'evade'],
+        ['grasp', 'Shocking Grasp', 'a', 'Each turn, a %d%% chance to stun a foe.', 5, 8, 12, 'stun'],
+        ['lightning', 'Lightning', 'a', 'One turn in four, a bolt of storm hits the strongest foe for %d%% of their damage.', 45, 70, 95, 'bolt', 'storm', 'call lightning on'],
+        ['fireball', 'Fireball', 'a', 'One turn in four, fire hits every foe for %d%% of their damage.', 25, 38, 50, 'burst', 'fire', 'throw a fireball at']],
+    cleric => [
+        ['sanctuary', 'Sanctuary', 'd', 'A blow meant for you has a %d%% chance to think better of it.', 5, 8, 12, 'shield', '', 'A quiet light turns aside'],
+        ['hymn', 'Hymn of Mending', 'd', 'Their singing heals you for a further %.1f%% of your health every turn.', 0.8, 1.4, 2, 'prayer', '', 'sing'],
+        ['hands', 'Gentle Hands', 'd', 'After a fight, each of the newly wounded has a %d%% chance to be healed at once.', 15, 25, 40, 'medic'],
+        ['bell', 'Toll the Bell', 'a', 'Each turn, a %d%% chance that the bell stuns a foe.', 5, 8, 12, 'stun'],
+        ['flame', 'Sacred Flame', 'a', 'One turn in four, holy fire falls on the strongest foe for %d%% of their damage.', 45, 70, 95, 'bolt', 'holy', 'call down a flame on'],
+        ['dawn', 'Break of Dawn', 'a', 'In the first round a holy light burns every foe for %d%% of their damage.', 25, 40, 55, 'opening', 'holy', 'raise the dawn on']],
+    shaman => [
+        ['totem', 'Earth Totem', 'd', 'Blows that land on them do %d%% less harm.', 10, 18, 25, 'wall'],
+        ['rain', 'Healing Rain', 'd', 'Heals you for %.1f%% of your health every turn.', 0.8, 1.4, 2, 'prayer', '', 'call the rain'],
+        ['veil', 'Spirit Veil', 'd', 'Blows aimed at them have a %d%% chance to pass through an ancestor instead.', 10, 18, 25, 'evade'],
+        ['roots', 'Strangling Roots', 'a', 'Each turn, a %d%% chance to slow a foe, which may then lose its turn.', 10, 16, 22, 'slow'],
+        ['serpent', 'Serpent Spirit', 'a', 'Each turn, a %d%% chance to poison the strongest foe for three turns.', 15, 22, 30, 'poison'],
+        ['tempest', 'Call the Tempest', 'a', 'One turn in four, storm hits every foe for %d%% of their damage.', 25, 38, 50, 'burst', 'storm', 'call the tempest on']],
+    necromancer => [
+        ['bones', 'Bone Wall', 'd', 'A blow meant for you has a %d%% chance to break on a wall of bone.', 5, 8, 12, 'shield', '', 'A wall of bone stops'],
+        ['stitch', 'Stitch Together', 'd', 'After a fight, each of the newly broken has a %d%% chance to be put back in roughly the right order.', 15, 25, 40, 'medic'],
+        ['tithe', 'Life Tithe', 'd', 'What they take, they share: heals you for %.1f%% of your health every turn.', 0.8, 1.4, 2, 'prayer', '', 'pay the tithe'],
+        ['grave', 'Grave Chill', 'a', 'Each turn, a %d%% chance to slow a foe, which may then lose its turn.', 10, 16, 22, 'slow'],
+        ['burst', 'Corpse Burst', 'a', 'One turn in four, one of the spares explodes: shadow hits every foe for %d%% of their damage.', 25, 38, 50, 'burst', 'shadow', 'burst a corpse beside'],
+        ['reach', 'Grasping Hands', 'a', 'In the first round hands come up through the ground: every foe takes %d%% of their damage.', 25, 40, 55, 'opening', 'phys', 'reach up through the ground at']],
+    pet => [
+        ['growl', 'Growl', 'd', 'Each turn, a %d%% chance to weaken the strongest foe: 30%% less damage for two turns.', 15, 25, 35],
+        ['protect', 'Protect', 'd', 'Steps in front of %d%% more of the blows meant for you.', 6, 10, 15],
+        ['lick', 'Lick Wounds', 'd', 'After a victory, heals itself and you by %d%%.', 4, 7, 10],
+        ['slash', 'Slash', 'a', 'Its attacks have a %d%% chance to leave a foe bleeding for three turns.', 20, 32, 45],
+        ['throat', 'Go for the Throat', 'a', 'Does %d%% more damage to foes below a third of their health.', 25, 45, 65],
+        ['knock', 'Knock Down', 'a', 'Its attacks have a %d%% chance to stun for a turn.', 6, 10, 14]],
+);
 
 # ---------------------------------------------------------------- biomes
 # col: colour name; h: hours to cross; enc: encounter % per step
@@ -525,6 +636,23 @@ our %ROOM = (
     forge   => ['Smithy', 'Each level: gear can be tempered 2 steps further, cheaper', 700], garden => ['Physic Garden', 'Each level: brews draughts every 3 days', 400],
     vault   => ['Counting House', 'Each level: +50% hold income', 800], library => ['Library', 'Each level: +5% experience, +3% power', 900],
 );
+# The hold as it is seen from the road. Outbuildings, 10 wide and at most 6 tall, by level 1-3:
+# [colour, rows]. %GLINT: characters with a colour of their own.
+our %YARD = (
+    garden  => [['olive', ' .  ,  .  ', ' v  v  v  ', '_|__|__|__'], ['green', ' @  *  @  ', '\|/\|/\|/ ', '_|__|__|__', '=========='], ['ice', '   ____   ', '  /_/__\  ', ' /_/____\ ', ' |@|*|@|| ', ' |Y|Y|Y|| ']],
+    forge   => [['tan', '   ____   ', '  /____\  ', '  | T_ |  '], ['white', '      ~   ', '   ___||  ', '  /_____\ ', '  | T |*| ', '  |___|_| '], ['orange', '   ~   ~  ', '  || ~||  ', ' _||__||_ ', '/________\\', '|[]|**|T |', '|__|__|__|']],
+    hall    => [['tan', '   ____   ', '  /____\  ', '  |_[]_|  '], ['white', '  ______  ', ' /______\ ', ' |[]  []| ', ' |__||__| '], ['red', ' |>    |> ', ' |______| ', '/________\\', '|[] [] []|', '|   __   |', '|__|__|__|']],
+    vault   => [['tan', '    __    ', '   /$ \   ', '   |_#|   '], ['white', '   ____   ', '  /_$$_\  ', '  |#||#|  ', '  |_||_|  '], ['yellow', '    /\    ', '  _/$$\_  ', ' /______\ ', ' || || || ', ' ||#||#|| ', ' ||_||_|| ']],
+    library => [['tan', '   ____   ', '  /____\  ', '  |=[]=|  '], ['white', '    /\    ', '  _/__\_  ', ' /______\ ', ' |=|[]|=| ', ' |=|__|=| '], ['purple', '    *     ', '  .-^-.   ', ' (_____)_ ', ' |=|=|=|=|', ' |=|=|=|=|', ' |_|_|_|_|']],
+);
+# What stands in front, by level of the walls: [colour, repeated pattern x 3 rows, gate x 3 rows].
+our @WALLS = (
+    ['green', ['            ', '  ,    .  \' ', ' .   ,    . '], ['              ', '     .  .     ', '    .    .    ']],
+    ['tan', ['            ', '--+---+---+-', '--+---+---+-'], ['              ', '-[]--------[]-', '-[]_\____/_[]-']],
+    ['grey', ['____________', '|___|___|___', '__|___|___|_'], ['___.------.___', '|_|   ||   |_|', '__|  o||o  |__']],
+    ['white', ['[]_[]_[]_[]_', '|___|___|___', '__|___|___|_'], ['|^^|.----.|^^|', '|[]|++++++|[]|', '|__|++++++|__|']],
+);
+our %GLINT = ('*' => 'f3', '~' => 'grey', '@' => 'pink', '$' => 'yellow', 'T' => 'grey', 'Y' => 'green', '+' => 'teal');
 # expeditions: name, days, risk %, reward text, kind
 our @EXPED = (['Forage the countryside', 2, 6, 'draughts and gold', 'forage'], ['Scout the far lands', 3, 10, 'reveals sites on the map', 'scout'],
     ['Raid a monster den', 4, 22, 'gold and magic gear', 'raid'], ['Seek a lost relic', 7, 35, 'epic or legendary gear', 'relic']);

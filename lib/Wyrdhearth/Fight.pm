@@ -67,7 +67,8 @@ sub run ($g, $foes, %o) {
 sub choose ($g, @ab) {
     my $h = $g->h;
     my ($i) = $g->ui->menu(title => 'Skills', items => [map { { t => sprintf('%-18s %2d', $_->[1], $_->[2]), c => $_->[2] > $h->{fp} ? 'grey' : 'white', d => [[$_->[1], 'yellow'], $_->[5], '', "Costs $_->[2] focus (you have $h->{fp}).",
-        ($_->[4]{mul} ? sprintf('%s for %d%% damage%s.', $_->[3] eq 'all' ? 'All foes' : 'One foe', 100 * $_->[4]{mul}, $_->[4]{el} ? " ($_->[4]{el})" : '') : ())] } } @ab]);
+        ($_->[4]{mul} ? sprintf('%s for %d%% damage%s.', $_->[3] eq 'all' ? 'All foes' : 'One foe', 100 * $_->[4]{mul}, $_->[4]{el} ? " ($_->[4]{el})" : '') : ()),
+        ($_->[4]{boon} ? do { my $b = $_->[4]{boon}; (["Lasts $BOON{$b}{h} hours.", 'ice'], ucfirst(boon_text($h, $b)) . '.', $h->{boon}{$b} ? ["Now: $h->{boon}{$b} hours left.", 'yellow'] : ()) } : ())] } } @ab]);
     return defined $i ? $ab[$i] : undef;
 }
 sub inspect ($g, $f) {

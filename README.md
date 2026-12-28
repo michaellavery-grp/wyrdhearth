@@ -61,10 +61,13 @@ Bigger is better, and 256 colours are used if you have them.
 | 15 | Build a manor, mage tower, castle, lodge, temple or barrow anywhere in the wild |
 | 20 | The summit |
 
-**Winning.** Defeat the six Wardens, take their Embers, and walk into the First Hearth.
+**Winning.** Defeat the six Wardens, take their Embers, and walk into the First Hearth. Winners are
+written among the **Keepers of the Flame** on the title screen, and the First Fire burns on the roof of their
+hold. Once a day it heals and blesses you.
 
 **Companions** fight beside you and each kind has a talent: wolves draw blood, bats heal you, crows
-steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage is random.
+steal, dogs guard your camp, cats bring you rats. What comes to a ranger or mage is random. They gain levels
+and learn skills too (`e`): Growl, Protect and Lick Wounds, or Slash, Go for the Throat and Knock Down.
 
 **The world** has nine kinds of country, from meadow to the Unlit Lands, and gets more dangerous
 the farther you walk from home. The panel shows how dangerous. Type a word as the world seed to
@@ -74,6 +77,10 @@ share a world with a friend.
 no bed, press `p`. A bandage kit gets a companion up at half health, or two followers back on their
 feet, and a healing draught can be shared with either. Paladins, clerics and shamans can also spend
 focus on them with `c`.
+
+**Lasting spells.** The four casting classes have spells that hold for 12 or 24 hours: Mage Armour and Burning
+Runes, Lamp's Blessing and Vigil, Bramble Coat and Wolf Skin, Blood Pact and Bone Armour. Cast them with `c`;
+the panel counts the hours. Spells and shots from afar lose half their force once a foe has noticed you.
 
 **Tasks** come from notice boards in towns. `g` lists them first and takes you there; for a cull it
 finds the nearest patch of the right country, and choosing it again hunts something down. The map
@@ -111,6 +118,24 @@ reavers. A goblin mage becomes the Grand Explodomancer, adored by fuse-lighters 
   and suffer less from each, but hit weakly. *Hold back*: they sit the fight out.
 - **Experience.** They improve together, from green through blooded, seasoned and veteran to fabled,
   which makes them 75% stronger than when they started.
+- **Skills.** They gain levels by winning battles, and each level you choose a skill for them to learn or
+  improve. The first defence and attack skills come first; the others open at levels 4, 5, 7 and 8. Level 10 is
+  the highest. Two can be in use at once, three from level 7. Swap them between fights with `f`, one by one or
+  as a set.
+
+  | Followers | Defence | Attack |
+  |---|---|---|
+  | Warrior's | Lock Shields, Bodyguard, Walk It Off | War Cry, Cleave, Charge |
+  | Paladin's | Shield Wall, Field Medic, Battle Prayer | Smite, Opening Volley, Hamstring |
+  | Ranger's | Barkskin, Camouflage, Field Medic | Snipe, Hail of Arrows, Blacken the Sky |
+  | Rogue's | Smoke Bomb, Decoy, Back-Alley Surgeon | Poisoned Blades, From Behind, Caltrops |
+  | Mage's | Shield, Mage Armour, Blur | Shocking Grasp, Lightning, Fireball |
+  | Cleric's | Sanctuary, Hymn of Mending, Gentle Hands | Toll the Bell, Sacred Flame, Break of Dawn |
+  | Shaman's | Earth Totem, Healing Rain, Spirit Veil | Strangling Roots, Serpent Spirit, Call the Tempest |
+  | Necromancer's | Bone Wall, Stitch Together, Life Tithe | Grave Chill, Corpse Burst, Grasping Hands |
+
+- **Names.** They earn a new name as seasoned fighters and another as legends. An orc warrior's reavers become
+  red reavers, then doom-reavers. A halfling mage's prestidigitators end up as actual wizards.
 - **Losses.** About three in four of the fallen are only wounded. They stay with you but sit out
   fights until healed. The rest are gone for good.
 - **Wages.** If you cannot pay hired followers, they take what you have and one leaves each night.
@@ -146,6 +171,9 @@ your craft's favoured hold costs 40% less.
 - **The stash**, for gear and gold. Raiders never find it, and dying only costs you gold you carry.
 - **The garrison**: post followers here to defend the place. They still count towards the number you
   can lead, and hired ones still want paying.
+
+Your hold is drawn above its menu. Each improvement is a building of its own that changes at every level,
+and the walls grow from a fence and gate to battlements with a portcullis.
 
 **Improvements** go up to level three:
 

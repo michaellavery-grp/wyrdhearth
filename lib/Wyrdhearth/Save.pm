@@ -1,5 +1,5 @@
 package Wyrdhearth::Save;
-# Chronicles (one JSON file per hero) and the Hall of the Fallen.
+# Chronicles (one JSON file per hero), the Hall of the Fallen and the Keepers of the Flame.
 use strict;
 use warnings;
 use feature 'signatures';
@@ -43,10 +43,14 @@ sub list ($s) {    # newest first: [file, state]
     my @f = sort { -M $a <=> -M $b } grep { !/hall\.json$/ } glob(quotemeta($s->{dir}) . '/*.json');
     return map { my $d = $s->load($_); $d ? [$_, $d] : () } @f;
 }
-sub hall ($s) { my $h = _read("$s->{dir}/hall.json"); ref $h eq 'ARRAY' ? $h : [] }
+# hall.json holds both lists. Winners were not marked in early versions; their fate tells.
+sub _all ($s) { my $h = _read("$s->{dir}/hall.json"); ref $h eq 'ARRAY' ? @$h : () }
+sub _keeper ($e) { $e->{keeper} || ($e->{fate} || '') =~ /^Rekindled the First Hearth/ }
+sub hall ($s) { [grep { !_keeper($_) } $s->_all] }
+sub keepers ($s) { [grep { _keeper($_) } $s->_all] }
 sub record ($s, $e) {
-    my @h = sort { $b->{score} <=> $a->{score} } @{ $s->hall }, $e;
-    splice @h, 50 if @h > 50;
+    my %n;    # the best 50 of each list
+    my @h = grep { ++$n{ _keeper($_) ? 1 : 0 } <= 50 } sort { $b->{score} <=> $a->{score} } $s->_all, $e;
     _write("$s->{dir}/hall.json", \@h);
 }
 1;

@@ -13,7 +13,7 @@ our $MAX_LEVEL = 20;
 our $PET_LEVEL = 3;
 our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 
-our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
+our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest lasting boon_cast boon_tick boon_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
     make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
@@ -90,6 +90,7 @@ sub derive ($h) {
     $d{$_} += $pet->{b}{$_} for keys %{ $pet->{b} || {} };
     $d{fp} += 3 + $l if %$pet && $h->{cls} eq 'mage';    # a familiar holds some of your focus for you
     if ($h->{bless} > 0) { $d{pow} += 8; $d{dodge} += 3 }
+    for my $k (keys %{ $h->{boon} || {} }) { my $b = $BOON{$k}{b}; $d{$_} += int($b->{$_}[0] + $b->{$_}[1] * $l) for keys %$b }
     $d{key} = $c->{key};
     my $km = mod($d{ $c->{key} });
     my $race = $h->{race};
@@ -111,7 +112,26 @@ sub derive ($h) {
     $d{sight} = 5 + ($race eq 'elf' ? 2 : 0) + ($h->{cls} eq 'ranger' ? 2 : 0) + ($pet->{sight} || 0);
     return \%d;
 }
-sub abilities ($h) { grep { $_->[0] <= $h->{lvl} } @{ $CLASS{ $h->{cls} }{ab} } }
+# Skills known. Spells of the four casting classes cost more focus as they grow, since focus grows faster.
+sub abilities ($h) {
+    my $c = $CLASS{ $h->{cls} };
+    my $x = $c->{key} =~ /wit|spi/ ? 1 + .035 * ($h->{lvl} - 1) : 1;
+    return map { my @a = @$_; $a[2] = int($a[2] * $x + .5); \@a } grep { $_->[0] <= $h->{lvl} } @{ $c->{ab} };
+}
+# Lasting spells: cast once, they hold for hours, in and out of fights.
+sub lasting ($h) { grep { $_->[4]{boon} } abilities($h) }
+sub boon_cast ($h, $ab) { my $k = $ab->[4]{boon}; $h->{fp} = max(0, $h->{fp} - $ab->[2]); $h->{boon}{$k} = $BOON{$k}{h} }
+sub boon_tick ($h, $hours) {    # returns the names of those that ran out
+    my $b = $h->{boon} or return;
+    my @gone;
+    for my $k (sort keys %$b) { if (($b->{$k} -= $hours) <= 0) { delete $b->{$k}; push @gone, $BOON{$k}{n} } }
+    return @gone;
+}
+sub boon_text ($h, $k) {
+    my %w = (arm => '+%d armour', ward => '+%d%% spell ward', thorn => '+%d thorns', pow => '+%d%% power', dodge => '+%d%% dodge', regen => '+%d health a turn', crit => '+%d%% critical', leech => '+%d%% life steal');
+    my $b = $BOON{$k}{b};
+    return join(', ', map { sprintf $w{$_}, $b->{$_}[0] + $b->{$_}[1] * $h->{lvl} } sort keys %$b);
+}
 # How far the weapon in hand can strike, or 0. Dungeon map only.
 sub reach ($h) { my $w = $h->{gear}{weapon}; $w ? $REACH{ $w->{type} } || 0 : 0 }
 sub far_skills ($h) { $CLASS{ $h->{cls} }{far} ? grep { $_->[4]{mul} } abilities($h) : () }
@@ -309,7 +329,13 @@ sub shop_stock ($h, $lv) {
 }
 
 # ------------------------------------------------------------ followers
-sub calling ($h) { @{ $CALLING{ $h->{race} }{ $h->{cls} } } }
+# (your title, one follower, many, how they came). Their names change as they rise: tier 0, 1 or 2.
+sub ret_tier ($h) { my $x = $h->{ret} ? $h->{ret}{xp} : 0; $x >= $RANKS[4][1] ? 2 : $x >= $RANKS[2][1] ? 1 : 0 }
+sub calling ($h, $tier = ret_tier($h)) {
+    my @c = @{ $CALLING{ $h->{race} }{ $h->{cls} } };
+    @c[1, 2] = (split /\|/, $RISE{ $h->{race} }{ $h->{cls} })[2 * $tier - 2, 2 * $tier - 1] if $tier;
+    return @c;
+}
 sub calling_cap ($h) {
     return 0 unless $h->{ret};
     my $k = $h->{hold};
@@ -346,6 +372,43 @@ sub muster ($h) {
 }
 # Hired swords want paying. Pilgrims, cultists and the dead do not.
 sub wages ($h) { $h->{ret} && $CLASS{ $h->{cls} }{join} eq 'hire' ? ceil((band_size($h) + garrison($h)) * (1 + $h->{lvl} / 8)) : 0 }
+
+# ------------------------------------------------------------ skills of followers and companions
+# $w is 'ret' or 'pet'. Kept in the record itself, all optional: sk => { key => level }, on => [keys in
+# use], told => the level last announced.
+sub skill_list ($h, $w) { $SKILL{ $w eq 'ret' ? $h->{cls} : $w } }    # what these can learn
+sub skill_of ($w, $key) { my ($s) = grep { $_->[0] eq $key } map { @{ $SKILL{$_} } } $w eq 'pet' ? 'pet' : grep { $_ ne 'pet' } sort keys %SKILL; $s }
+sub skill_from ($w, $key, $h) {    # the level at which these can learn it
+    my %n;
+    for (@{ skill_list($h, $w) }) { my $i = $n{ $_->[2] }++; return $SKILL_FROM{ $_->[2] }[$i] if $_->[0] eq $key }
+    return 99;
+}
+sub skill_tidy ($h) {    # saves from before each class had its own list: give the points back
+    my $r = $h->{ret} or return;
+    my %ok = map { $_->[0] => 1 } @{ skill_list($h, 'ret') };
+    delete $r->{sk}{$_} for grep { !$ok{$_} } keys %{ $r->{sk} || {} };
+    $r->{on} = [grep { $ok{$_} } @{ $r->{on} }] if $r->{on};
+}
+sub skill_level ($h, $w) { my $r = $h->{$w} or return 0; my $n = $w eq 'ret' ? $r->{xp} : $r->{bond}; 1 + grep { $n >= $_ } @SKILL_AT }
+sub skill_free ($h, $w) { my $r = $h->{$w} or return 0; my $n = skill_level($h, $w) - 1; $n -= $_ for values %{ $r->{sk} || {} }; max(0, $n) }
+sub skill_slots ($h, $w) { skill_level($h, $w) >= 7 ? 3 : 2 }
+sub skill_val ($r, $w, $key) {    # what a skill in use is worth, or 0
+    return 0 unless grep { $_ eq $key } @{ $r->{on} || [] };
+    return skill_of($w, $key)->[ 3 + $r->{sk}{$key} ];
+}
+sub skill_text ($w, $key, $lv) { my $s = skill_of($w, $key); sprintf $s->[3], $s->[ 3 + $lv ] }
+sub skill_learn ($h, $w, $key) {    # spend a point; a new skill is used at once if there is room
+    my $r = $h->{$w};
+    return 0 if skill_free($h, $w) < 1 || ($r->{sk}{$key} || 0) >= 3 || (!$r->{sk}{$key} && skill_from($w, $key, $h) > skill_level($h, $w));
+    push @{ $r->{on} }, $key if !$r->{sk}{$key}++ && @{ $r->{on} || [] } < skill_slots($h, $w);
+    return 1;
+}
+sub skill_set ($h, $w, $kind) {    # use the best of one kind, then fill up with the rest
+    my $r = $h->{$w};
+    my $sk = $r->{sk} || {};
+    my @k = sort { (skill_of($w, $b)->[2] eq $kind) <=> (skill_of($w, $a)->[2] eq $kind) || $sk->{$b} <=> $sk->{$a} || $a cmp $b } keys %$sk;
+    $r->{on} = [@k[0 .. min($#k, skill_slots($h, $w) - 1)]];
+}
 
 # ------------------------------------------------------------ companions
 # { k => kind, n => name, look, hp, bond => fights together, down => 1 when knocked out, stay => 1 }

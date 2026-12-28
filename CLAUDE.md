@@ -41,5 +41,11 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - Followers: `{ret}{n}` are fit to fight, optional `{ret}{hurt}` are wounded and sit out. Use `band_size` for
   caps and pay, `muster` for display, `party_rest` for any full rest. Field healing is `_whom` and `_mend`
   in Places.pm; classes marked `healer` can use skills on others.
+- Skills of followers and pets: `%SKILL` and `@SKILL_AT` in Data.pm, `skill_*` in Rules.pm, effects in Battle.pm,
+  screens `grow`, `learn` and `skills` in Game.pm. Only skills listed in `{on}` work: ask `skill_val`.
+- Lasting spells: `%BOON` in Data.pm, `lasting`, `boon_cast`, `boon_tick` in Rules.pm; hours left in `{boon}`, applied by
+  `derive`. `abilities` returns copies with the focus cost already scaled by level.
+- The hold picture is `hold_view` in Places.pm from `%YARD`, `@WALLS` and `%GLINT` in Data.pm, drawn through the
+  `scene` option of `menu`. `hall.json` holds both the fallen and the keepers (`hall` and `keepers` in Save.pm).
 - After changing any number in fights or loot, run both tools and look at the curve.
 - `item_score` decides every `^`/`=` mark, `E` and sell-all. A new bonus, or a change to how one works in `Battle.pm`, needs a matching term there; check with `tools/worth.pl`. Prices (`item_value`) use `%WORTH` and do not know the hero.

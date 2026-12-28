@@ -48,7 +48,7 @@ sub town ($g, $s) {
         my @m = (["Rest at the inn ($inn gold)", 'inn', 'A bed, a bath and a hot supper. Restores health and focus, and heals companion and followers.'], ['Market: buy', 'buy', 'Weapons, armour, draughts and tools. New stock every few days.'], ['Market: sell', 'sell', 'Turn spare gear into gold.'],
             ['Smith: temper gear', 'temper', 'Each step adds 6% to damage or armour. A town smith can manage +3.'], ['Notice board', 'board', 'Paid work.'], ['Temple: blessing (' . (12 * $h->{lvl}) . ' gold)', 'bless', '+8% power and +3% dodge for five days.'],
             ['Tavern: buy a rumour (' . (8 + 4 * $h->{lvl}) . ' gold)', 'rumour', 'Learn of a place you have not seen.']);
-        push @m, ["Hire a $one ($hire gold)", 'hire', "Room for $room more $many."] if $h->{ret} && $c->{join} eq 'hire';
+        push @m, ["Hire " . ($one =~ /^[aeiou]/ ? 'an' : 'a') . " $one ($hire gold)", 'hire', "Room for $room more $many."] if $h->{ret} && $c->{join} eq 'hire';
         push @m, ['Kennels: buy an animal', 'pets', 'A dog, a cat or a hawk, looking for someone to look after.'] if buys_pets($h) && !$h->{pet};
         push @m, ['Look over your gear', 'gear', 'Open your pack.'], ['Leave', 'leave', 'Back to the road.'];
         $ui->clear;
@@ -195,11 +195,12 @@ sub companion ($g) {
         return $g->offer_pet($k);
     }
     my $b = pet_bond($p);
-    my @card = (_pet_card($h, $p), "It is $b->[0] ($p->{bond} fights together).", $p->{down} ? ['Badly hurt. A night of rest heals it, and so does a bandage kit or a draught (p)' . ($CLASS{ $h->{cls} }{healer} ? ', or your own healing (c)' : '') . '.', 'red'] : ());
-    my ($i) = $ui->menu(title => $p->{n}, items => [map { { t => $_, d => \@card } } ($p->{stay} ? 'Fight beside me' : 'Stay out of fights'), 'Rename', 'Part ways']);
+    my @card = (_pet_card($h, $p), "It is $b->[0] ($p->{bond} fights together).", $g->skill_line('pet'), $p->{down} ? ['Badly hurt. A night of rest heals it, and so does a bandage kit or a draught (p)' . ($CLASS{ $h->{cls} }{healer} ? ', or your own healing (c)' : '') . '.', 'red'] : ());
+    my ($i) = $ui->menu(title => $p->{n}, items => [map { { t => $_, d => \@card } } ($p->{stay} ? 'Fight beside me' : 'Stay out of fights'), 'Skills' . (skill_free($h, 'pet') > 0 ? ' (' . plural(skill_free($h, 'pet'), 'point') . ' to spend)' : ''), 'Rename', 'Part ways']);
     return unless defined $i;
     if ($i == 0) { $p->{stay} = $p->{stay} ? 0 : 1; $g->log($p->{stay} ? "$p->{n} will keep back, and keeps its talents to itself." : "$p->{n} is at your side.", 'tan') }
-    elsif ($i == 1) { my $n = $ui->prompt('A name', 'What will you call it?', $p->{n}, 12); $p->{n} = $n if defined $n && length $n }
+    elsif ($i == 1) { $g->skills('pet') }
+    elsif ($i == 2) { my $n = $ui->prompt('A name', 'What will you call it?', $p->{n}, 12); $p->{n} = $n if defined $n && length $n }
     elsif ($ui->confirm('Part ways', "Let $p->{n} go? It will not come back.")) { $h->{pet} = undef; $g->log("$p->{n} looks back once.", 'grey') }
 }
 sub _fetch ($g) {    # some companions bring you things after a fight
@@ -440,10 +441,16 @@ sub shoot ($g) {
 }
 sub cast ($g) {
     my ($h, $S) = ($g->h, $g->{S});
-    my @ab = ($S->{dun} ? far_skills($h) : (), mending($h));
+    my @ab = ($S->{dun} ? far_skills($h) : (), mending($h), lasting($h));
     return $g->log($S->{dun} || !far_skills($h) ? 'You have no skill that works from here.' : 'Nobody is in sight to cast at.', 'grey') unless @ab;
     my $a = Wyrdhearth::Fight::choose($g, @ab) or return;
     return $g->log("You need $a->[2] focus for $a->[1].", 'red') if $h->{fp} < $a->[2];
+    if (my $k = $a->[4]{boon}) {
+        boon_cast($h, $a);
+        $g->log("$a->[1]: " . boon_text($h, $k) . " for $BOON{$k}{h} hours.", 'ice');
+        $g->_others_move if $S->{dun};
+        return;
+    }
     if (!$a->[4]{mul}) {
         my $who = $g->_whom($a->[1], self => 1, party => $CLASS{ $h->{cls} }{healer}) or return;
         $h->{fp} -= $a->[2];
@@ -504,7 +511,7 @@ sub _volley ($g, $m, $ab) {
     return $g->_clash($m, !$m->{awake}) if max(abs($m->{x} - $f->{x}), abs($m->{y} - $f->{y})) <= 1;
     $g->_fly($m, $ab) if $g->{pause};
     my $bt = Wyrdhearth::Battle->new($h, $m->{foes}, alone => 1);
-    $bt->volley($ab, $m->{awake} ? .7 : 1.1);
+    $bt->volley($ab, $m->{awake} ? .5 : 1);    # full force only on the unwary
     $g->log($_, /critical|falls|destroyed|no more|collapses/ ? 'lime' : 'white') for @{ $bt->{log} };
     $m->{awake} = $m->{rush} = 1;
     if ($bt->over eq 'won') { $g->_spoils($bt, $m->{foes}); $g->_fallen($m) }
@@ -685,6 +692,65 @@ sub _raid_here ($g) {
     if ($r eq 'won') { my $v = 60 + 15 * $h->{lvl}; $k->{coffer} += $v; $ui->say('The hill is quiet', "They leave $v gold in dropped purses, and a very good ladder.") }
     else { $k->{coffer} = int($k->{coffer} / 2); $ui->say('Ashes', 'They take half the coffer while you hide in the root cellar with the turnips.') }
 }
+# The hold from the road: 10 rows of 78. Each building shows its level, the walls stand in front,
+# and once the First Hearth is lit its fire burns on the roof. $pick: a room to point at.
+our $VIEW = 10;
+our @YARD_X = ([garden => 0], [forge => 11], [hall => 45], [vault => 56], [library => 67]);
+our %HOLD_COL = (manor => 'tan', tower => 'purple', castle => 'white', lodge => 'olive', temple => 'ice', barrow => 'night');
+sub hold_view ($g, $y0, $pick = '') {
+    my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
+    my $k = $h->{hold};
+    my ($W, $won, $night) = (78, $h->{won}, $g->night);
+    my @c = map { [map { [' ', 'white', 0] } 1 .. $W] } 1 .. $VIEW;
+    my $put = sub ($y, $x, $t, $col, $f = 0, $glint = 0) {    # spaces are clear
+        for my $i (0 .. length($t) - 1) { my $ch = substr $t, $i, 1; $c[$y][$x + $i] = [$ch, $glint && $GLINT{$ch} || $col, $f] if $ch ne ' ' && $x + $i >= 0 && $x + $i < $W }
+    };
+    if ($night) { $put->($_->[0], $_->[1], $_->[2], 'grey') for [0, 3, '.'], [0, 14, '*'], [1, 9, '.'], [0, 24, '.'], [0, 47, "'"], [0, 54, '.'], [1, 62, '.'], [0, 72, '*'], [0, 65, '.'] }
+    my $lit = $won || $night;
+    my $art = $HOLD{ $k->{type} }{art};
+    for my $i (0 .. 5) { $put->($i + 1, 22, $art->[$i], $won ? 'yellow' : $HOLD_COL{ $k->{type} }, $won ? 1 : 0) }
+    for (@YARD_X) {
+        my ($r, $x) = @$_;
+        my $l = $k->{rooms}{$r} || 0;
+        if (!$l) { $put->(6, $x, '  i....i  ', 'dim') }
+        else { my ($col, @a) = @{ $YARD{$r}[$l - 1] }; $put->(7 - @a + $_, $x, $a[$_], $col, 0, 1) for 0 .. $#a }
+        if ($r eq $pick) { my $n = $ROOM{$r}[0]; my $at = min($W - length $n, max(0, $x + 5 - int(length($n) / 2))); $put->(0, $at, $n, 'yellow', 1) }
+    }
+    if ($lit) { for my $y (1 .. 6) { for my $x (0 .. $W - 2) { $c[$y][$x] = ['[', 'f4', 1], $c[$y][$x + 1] = [']', 'f4', 1] if $c[$y][$x][0] eq '[' && $c[$y][$x + 1][0] eq ']' } } }
+    my ($wc, $wall, $gate) = @{ $WALLS[ $k->{rooms}{walls} || 0 ] };
+    for my $i (0 .. 2) {
+        $put->(7 + $i, 0, substr($wall->[$i] x 7, 0, $W), $pick eq 'walls' ? 'yellow' : $wc);
+        @{ $c[7 + $i] }[26 .. 39] = map { [' ', 'white', 0] } 1 .. 14;
+        $put->(7 + $i, 26, $gate->[$i], $pick eq 'walls' ? 'yellow' : $wc, 0, ($k->{rooms}{walls} || 0) > 2);
+    }
+    if ($won) {    # the First Fire: never the same twice
+        my @f = (pick('\  (  ', '\   ) '), pick(' * ', ' ^ ', '(^)', ')*('), pick('  )  /', ' (   /'));
+        $put->(0, 23, '. -', 'f2'); $put->(0, 27, $f[0], 'f3'); $put->(0, 32, $f[1], 'f5', 1); $put->(0, 36, $f[2], 'f3'); $put->(0, 43, '- .', 'f2') if $pick ne 'hall';
+        $put->(8, 25, pick('*', '^'), 'f3', 1); $put->(8, 40, pick('*', '^'), 'f3', 1);
+    }
+    my ($R, $C) = $ui->size;
+    my $x0 = int(($C - $W) / 2);
+    for my $y (0 .. $VIEW - 1) {    # one put for each run of a colour
+        my $x = 0;
+        while ($x < $W) {
+            my ($t, $col, $f) = @{ $c[$y][$x] };
+            my $n = $x + 1;
+            while ($n < $W && $c[$y][$n][1] eq $col && $c[$y][$n][2] == $f) { $t .= $c[$y][$n++][0] }
+            $ui->put($y0 + $y, $x0 + $x, $t, $col, $f);
+            $x = $n;
+        }
+    }
+}
+# After the ending: once a day the fire at home gives its blessing.
+sub first_fire ($g) {
+    my ($h, $S) = ($g->h, $g->{S});
+    my @w = map { "the $WARDEN{$_}{boon}[1]" } sort keys %{ $h->{embers} };
+    my @l = ([pick('It burns without wood, and has not once asked for any.', 'Six colours, if you look long enough. You look long enough.', 'Somebody has left a chair here, and a cup. The cup is warm.', 'Below, in the dark, one window answers it. Then another.'), 'orange'], '',
+        'In it are ' . join(', ', @w[0 .. $#w - 1]) . " and $w[-1].");
+    if (($h->{hold}{fire} || 0) < $S->{day}) { $h->{hold}{fire} = $S->{day}; $h->{bless} = max($h->{bless}, 0, 5); my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)}; party_rest($h); push @l, '', ['You and all who follow you are healed, and blessed for five days (+8% power, +3% dodge).', 'ice'] }
+    else { push @l, '', ['It has warmed you once today. Come back tomorrow.', 'grey'] }
+    $g->ui->say('The First Fire', \@l);
+}
 sub hold_menu ($g) {
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     my $k = $h->{hold} or return;
@@ -699,9 +765,11 @@ sub hold_menu ($g) {
         push @m, ["Garrison ($k->{garrison} $many)", 'garrison', 'Defence ' . hold_defence($h) . '. Raids so far: ' . $k->{raids}, "The next will be about " . (40 + 6 * $k->{raids}) . '.'] if $h->{ret};
         push @m, [$lib ? $lib->{ready} ? 'Greet your expedition' : "Expedition: back on day $lib->{back}" : 'Send an expedition', 'exp', 'Followers sent abroad come back with gold, maps or treasure. Mostly.'] if $h->{ret};
         push @m, ["Collect draughts ($brew)", 'brew', 'Fresh from the garden.'] if $brew;
+        push @m, ['Sit by the First Fire', 'fire', 'It came here by itself the night the Unlit King fell. Once a day it heals and blesses you.'] if $h->{won};
         push @m, ['Smithy: temper gear', 'temper', 'Up to +' . temper_max($h) . ' with your smithy.'], ['Stash (' . plural(scalar @{ $k->{stash} }, 'item') . ', ' . ($k->{gold} || 0) . ' gold)', 'stash', 'Put away gold and gear, or take it out.'], ['Look over your gear', 'gear', ''], ['Leave', 'leave', ''];
         $ui->clear;
-        my ($i) = $ui->menu(title => hold_name($k), cur => $cur, text => "Day $S->{day}. Gold $h->{gold}. Health $h->{hp}/" . derive($h)->{hp}, items => [map { my ($t, undef, @d) = @$_; { t => $t, d => [(map { [$_, 'tan'] } @{ $HOLD{ $k->{type} }{art} }), '', @d] } } @m]);
+        my ($i) = $ui->menu(title => hold_name($k) . "   Day $S->{day}   Gold $h->{gold}   Health $h->{hp}/" . derive($h)->{hp}, cur => $cur, scene => [$VIEW, sub ($y, $c) { $g->hold_view($y) }], live => $h->{won} ? 260 : 0,
+            items => [map { my ($t, undef, @d) = @$_; { t => $t, d => \@d } } @m]);
         last unless defined $i;
         $cur = $i;
         my $a = $m[$i][1];
@@ -717,6 +785,7 @@ sub hold_menu ($g) {
             $k->{garrison} += $n; $h->{ret}{n} -= $n;
         }
         elsif ($a eq 'exp') { $g->_expedition($k) }
+        elsif ($a eq 'fire') { $g->first_fire }
     }
     $g->store;
 }
@@ -725,7 +794,7 @@ sub _rooms ($g, $k) {
     my $cur = 0;
     while (1) {
         $ui->clear;
-        my ($i) = $ui->menu(title => "Improve $k->{name}   Gold $h->{gold}", cur => $cur, items => [map { my $l = $k->{rooms}{$_} || 0; { t => sprintf('%-15s level %d  %6s', $ROOM{$_}[0], $l, $l >= 3 ? 'done' : room_cost($k, $_)), off => $l >= 3, d => [[$ROOM{$_}[0], 'yellow'], $ROOM{$_}[1], 'Three levels at most.'] } } @ROOMS]);
+        my ($i) = $ui->menu(title => "Improve $k->{name}   Gold $h->{gold}", cur => $cur, scene => [$VIEW, sub ($y, $c) { $g->hold_view($y, $ROOMS[$c]) }], live => $h->{won} ? 260 : 0, items => [map { my $l = $k->{rooms}{$_} || 0; { t => sprintf('%-15s level %d  %6s', $ROOM{$_}[0], $l, $l >= 3 ? 'done' : room_cost($k, $_)), off => $l >= 3, d => [[$ROOM{$_}[0], 'yellow'], $ROOM{$_}[1], 'Three levels at most.'] } } @ROOMS]);
         return unless defined $i;
         $cur = $i;
         $k->{rooms}{ $ROOMS[$i] }++ if $g->_pay(room_cost($k, $ROOMS[$i]));

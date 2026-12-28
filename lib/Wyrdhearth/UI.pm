@@ -40,6 +40,7 @@ sub bar ($s, $y, $x, $w, $v, $max, $col, $label = '') {
 }
 # menu(title, items => [{t, c, off, d}], text, keys, cur, help) -> (index, key) or () on ESC.
 # d is a list of detail lines, or a sub returning a reference to one, shown beside the list.
+# scene => [rows, sub (y, cur)] draws a picture above the list; live => ms redraws it while waiting.
 sub menu ($s, %o) {
     my $it = $o{items};
     my $cur = min($o{cur} || 0, max(0, $#$it));
@@ -49,6 +50,7 @@ sub menu ($s, %o) {
     my ($dfor, @det) = (-1);
     while (1) {
         my ($R, $C) = $s->size;
+        my $sh = $o{scene} && $R >= 24 && $C >= 80 ? $o{scene}[0] : 0;
         my $tw = max(map { length $_->{t} } @$it, { t => '' });
         my $lw = $detail ? min(max($tw + 4, 24), int($C * .52)) : min($C - 4, max($tw + 4, length($o{title} || '') + 4, $o{text} ? min(56, $C - 6) : 20, length($o{help} || '')));
         my $dw = $detail ? min(44, $C - $lw - 7) : 0;
@@ -59,10 +61,11 @@ sub menu ($s, %o) {
             $dfor = $dw;
         }
         my $want = max(scalar @$it, $detail ? max(12, map { scalar @$_ } @det) : 0);
-        my $room = max(3, min($want, $R - 5 - (@txt ? @txt + 1 : 0)));
+        my $room = max(3, min($want, $R - ($sh ? $sh + 3 : 5) - (@txt ? @txt + 1 : 0)));
         @txt = @txt[0 .. max(0, $R - 9)] if @txt > $R - 8;
         my $h = $room + 3 + (@txt ? @txt + 1 : 0);
-        my ($y, $x) = (max(0, int(($R - $h) / 2)), max(0, int(($C - $w) / 2)));
+        my ($y, $x) = (max(0, int(($R - $sh - $h) / 2)), max(0, int(($C - $w) / 2)));
+        if ($sh) { $o{scene}[1]->($y, $cur); $y += $sh }
         $top = $cur if $cur < $top;
         $top = $cur - $room + 1 if $cur >= $top + $room;
         $top = max(0, min($top, @$it - $room));
@@ -86,7 +89,8 @@ sub menu ($s, %o) {
         }
         $s->put($y + $h - 2, $x + 2, substr($o{help} || 'arrows, Enter, Esc', 0, $w - 4), 'grey');
         $s->flush;
-        my $k = $s->key;
+        my $k = $sh && $o{live} ? $s->key($o{live}) : $s->key;
+        next if $k eq '';
         if ($k eq 'RESIZE') { $s->clear; next }
         if ($k eq 'ESC') { return if !$o{must}; next }
         next unless @$it || $keys;
