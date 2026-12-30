@@ -439,7 +439,15 @@ use Wyrdhearth::World qw(d_light);
     my $gold = $h{'human warrior'}{gold}; $g->dungeon_use; ok($f->{map}[2] !~ /\$/ && $h{'human warrior'}{gold} > $gold, 'Enter opens it from there');
     ($g, $f, $saw) = $room->($h{'human warrior'}, {}, []); $g->explore; $g->explore; ok($f->{map}[2] =~ /\$/, 'x again walks on'); like($g->{S}{log}[-2][0], qr/leaving a chest/);
     ($g, $f, $saw) = $room->($h{'human warrior'}, { lock => 1 }, []); $g->explore; $g->dungeon_use; like($$saw, qr/Force it open/); ok($f->{map}[2] =~ /\$/, 'left alone, it stays locked');
-    ($g, $f, $saw) = $room->($h{'human warrior'}, { lock => 1 }, [('ENTER') x 200]); $g->explore; $g->dungeon_use; ok($f->{map}[2] !~ /\$/, 'force works in the end');
+    ($g, $f, $saw) = $room->($h{'human warrior'}, { lock => 1 }, []);
+    { my ($open, $jam, $told, $again) = (0, 0, 0, 0);
+      for (1 .. 150) { my $w = $h{'human warrior'}; my $gold = $w->{gold}; $w->{pack} = []; ($g, $f, $saw) = $room->($w, { lock => 1 }, [('ENTER') x 200]); $g->explore; $g->dungeon_use;
+        die if $f->{map}[2] =~ /\$/ || %{ $f->{chest} }; my $j = $$saw =~ /Jammed/; $j ? $jam++ : $open++; die if $j && $w->{gold} != $gold || !$j && $w->{gold} <= $gold;
+        if ($$saw =~ /more bent/) { $again++; $told++ if $$saw =~ /The chest wins this round. You lose \d+/ } }
+      ok($open > 30 && $jam > 15, "force opens some chests ($open) and jams others ($jam)"); ok($again && $told == $again, 'a failure is told in the menu'); }
+    for my $w (qw(head body hands feet)) { my @l = item_lines(make_item(5, 2, slot => $w, wt => 1)); is($l[0], 'Magic leather, level 5', "$w is named once"); like($l[1], qr/$w/) }
+    is((item_lines(make_item(5, 2, slot => 'weapon', type => 'sword')))[0], 'Magic sword, level 5', 'weapons are as they were');
+   
     ($g, $f, $saw) = $room->($h{'human rogue'}, { lock => 1, trap => 1 }, [('ENTER') x 200]); $g->explore; $g->dungeon_use; like($$saw, qr/Pick the lock/); ok($f->{map}[2] !~ /\$/, 'a rogue picks it');
     my ($found, $hurt) = (0, 0);
     for (1 .. 60) { $h{'human rogue'}{xp} = 0; ($g, $f, $saw) = $room->($h{'human rogue'}, undef, ['ENTER'], traps => { '6,2' => 1 }); $g->_notice(d_light($f), 1); my $n = 0; $f->{x} = 4; $g->_notice(d_light($f)); $found++ if $$saw =~ /Disarm it/; $hurt++ if $h{'human rogue'}{hp} < derive($h{'human rogue'})->{hp}; die if $$saw && $f->{traps}{'6,2'} }

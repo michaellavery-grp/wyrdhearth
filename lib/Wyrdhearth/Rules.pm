@@ -265,8 +265,8 @@ sub make_garb ($h) {
 }
 sub item_name ($it) { $it->{n} . ($it->{plus} ? " +$it->{plus}" : '') }
 sub item_lines ($it) {
-    my @l = ("$RARITY[$it->{r}][0] " . ($it->{slot} eq 'weapon' ? $it->{type} : $it->{slot} =~ /cloak|neck|ring/ ? lc $SLOT_NAME{ $it->{slot} }
-        : $it->{slot} eq 'off' ? ($it->{wt} ? 'shield' : 'charm') : "$WT[$it->{wt}][0] " . lc $SLOT_NAME{ $it->{slot} }) . ", level $it->{lv}");
+    my @l = ("$RARITY[$it->{r}][0] " . ($it->{slot} eq 'weapon' ? $it->{type} : $it->{slot} eq 'cloak' ? 'cloak' : $it->{slot} =~ /neck|ring/ ? 'jewellery'
+        : $it->{slot} eq 'off' ? ($it->{wt} ? 'shield' : 'charm') : $WT[$it->{wt}][0]) . ", level $it->{lv}");
     push @l, $WORN{ $it->{slot} } . (_light_blade($it) ? ' (rogues: either hand)' : '');
     my $p = 1 + .06 * $it->{plus};
     push @l, sprintf('Damage %.0f%s', $it->{dmg} * $p, $it->{el} && $it->{el} ne 'phys' ? " ($it->{el})" : '') if $it->{dmg};

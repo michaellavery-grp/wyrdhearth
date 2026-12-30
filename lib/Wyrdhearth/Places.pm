@@ -636,11 +636,21 @@ sub _open ($g, $x, $y) {    # the hero stands beside a chest
     $c->{shown} = 1;
     $c->{known} = 1 if $c->{trap} && !$c->{checked}++ && chance(find_chance($h, 'traps'));
     my $dare = 0;
+    my $last;    # the newest line of the log when a menu was last shown
+    my $ask = sub ($title, $text, @o) {    # the menu hides the log, so what just happened is repeated in it
+        my @new;
+        if ($last) { for (reverse @{ $S->{log} }) { last if $_ == $last; unshift @new, $_->[0] } }
+        $g->log('You bend over the chest.', 'grey') unless @{ $S->{log} };
+        $last = $S->{log}[-1];
+        $g->dungeon_draw(d_light($f));
+        my ($i) = $ui->menu(title => "$title   Health $h->{hp}", text => join("\n", @new, @new ? '' : (), $text), items => [map { { t => $_ } } @o]);
+        return $i;
+    };
     while (1) {
         if ($c->{trap} && $c->{known} && !$dare) {
             my $p = tinker_chance($h);
             my @o = (($thief ? ["Disarm it ($p%)", 'try'] : ()), ['Open it and hope', 'dare'], ['Leave it', 'leave']);
-            my ($i) = $ui->menu(title => 'A trapped chest', text => 'There is a needle beside the hinge, and it is not there for sewing.', items => [map { { t => $_->[0] } } @o]);
+            my $i = $ask->('A trapped chest', 'There is a needle beside the hinge, and it is not there for sewing.', map { $_->[0] } @o);
             return if !defined $i || $o[$i][1] eq 'leave';
             if ($o[$i][1] eq 'dare') { $dare = 1; next }
             delete $c->{trap};
@@ -648,8 +658,8 @@ sub _open ($g, $x, $y) {    # the hero stands beside a chest
             else { $g->log('Your hand slips.', 'orange'); $g->_spring('A needle in the thumb!', 'A puff of something green!') }
         } elsif ($c->{lock}) {
             my $p = $thief ? tinker_chance($h) : force_chance($h);
-            my ($i) = $ui->menu(title => 'A locked chest', text => $thief ? 'You have picks for this.' : 'You have no picks, and no idea how to use them. You do have a boot. It will be loud, and something inside may break.',
-                items => [{ t => ($thief ? 'Pick the lock' : 'Force it open') . " ($p%)" }, { t => 'Leave it' }]);
+            my $i = $ask->('A locked chest', $thief ? 'You have picks for this.' : $c->{tries} ? 'It is a little more bent than it was. Much more of this and it will never open.' : 'You have no picks, but you do have a boot. It will be loud, it will hurt, and too many kicks will jam it for good.',
+                ($thief ? 'Pick the lock' : 'Force it open') . " ($p%)", 'Leave it');
             return unless defined $i && $i == 0;
             my $ok = chance($p);
             if ($ok) { delete $c->{lock}; $c->{smashed} = 1 unless $thief }
@@ -659,6 +669,16 @@ sub _open ($g, $x, $y) {    # the hero stands beside a chest
                 $h->{hp} = max(1, $h->{hp} - $n);
                 $g->log($ok ? 'The lid comes off, along with most of one side.' : "The chest wins this round. You lose $n health.", $ok ? 'lime' : 'orange');
                 $g->_din;
+                if (!$ok && chance(20 * ++$c->{tries})) {    # each failure makes the next one likelier to be the last
+                    delete $f->{chest}{"$x,$y"};
+                    _set($f, $x, $y, '.');
+                    my $t = pick('The lock is broken beyond repair and the lid is jammed fast.', 'Something snaps inside the lock. The lid will never move again.', 'The chest folds in on itself, contents and all.');
+                    $g->log("$t Whatever was in there is staying there.", 'red');
+                    $g->dungeon_draw(d_light($f));
+                    $ui->say('Jammed', ["The chest wins. You lose $n health.", '', [$t, 'orange'], 'Whatever was in there is staying there.']);
+                    $g->_spend;
+                    return;
+                }
             }
         } else {
             $g->_spring('A needle in the thumb!', 'Darts from the lid!', 'A puff of something green!') if delete $c->{trap};

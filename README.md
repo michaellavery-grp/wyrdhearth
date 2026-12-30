@@ -105,7 +105,9 @@ Enter to open it. `.` waits and searches again.
 | Dwarf | spots some | as their craft allows | finds many, and hears when a floor is hollow |
 | Others | rarely spot them | force it, or leave it | rarely find them |
 
-Forcing a lock is loud. It may wake the neighbours or break something inside.
+Forcing a lock is loud. It may wake the neighbours or break something inside, each failure hurts, and too many jam
+the chest for good: the odds of that are 20% after the first failure, 40% after the second, and so on. Rogues may
+retry a lock as often as they like.
 
 **Two blades.** From level 3 a rogue can hold a dagger, dirk or shortsword in the off hand. It strikes after each
 attack, and after each skill aimed at one foe.

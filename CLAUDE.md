@@ -54,6 +54,10 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - Dungeon floors: `{traps}` hidden, `{armed}` found but live, `{secret}` doors still drawn as `#`, `{chest}` lock, trap, rich;
   all keyed `"x,y"` and optional (old saves). Odds are `find_chance`, `tinker_chance`, `force_chance` in Rules.pm; play is
   `_notice`, `_disarm`, `_open` in Places.pm. Nothing placed on a floor may cut it in two (`t/world.t`).
+- Forcing a chest: each failure costs 3% of health, makes noise (`_din`), and counts in `{chest}{"x,y"}{tries}`. The chest then
+  jams for good, contents lost, with a chance of 20% times the tries so far. About 2 in 3 open at level 3, 4 in 5 at level 20.
+  Rogues use picks: no jamming, retry freely.
+- A menu covers the message log. If a choice can be repeated, show the result of the last one in the menu itself, as `_open` does.
 - A rogue's `{gear}{off}` may hold an item whose slot is `weapon`. Never assume `$it->{slot}` is where it goes: ask `best_slot`.
   Every screen that shows an item uses `item_page` in Game.pm.
 - The hold picture is `hold_view` in Places.pm from `%YARD`, `@WALLS` and `%GLINT` in Data.pm, drawn through the
