@@ -10,7 +10,7 @@ use Exporter 'import';
 use Wyrdhearth::Data;
 use Wyrdhearth::Rules;
 our @EXPORT = qw($W $H new_world tile biome_at danger_at site_at add_site reveal_around known_at bfs_path
-    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift stamp_land seek_land tame tamed_at lay_road site_word nearest_regions);
+    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift stamp_land seek_land tame tamed_at lay_road seize realm_at realm_size site_word nearest_regions);
 our ($W, $H) = (110, 60);
 
 my %CODE = (sea => '~', road => '=', meadow => '"', forest => 'T', hills => 'n', mire => ';', desert => '.',
@@ -200,7 +200,7 @@ sub add_site ($w, %s) {
     return \%s;
 }
 sub site_at ($w, $x, $y) { my $i = $w->{at}{"$x,$y"}; defined $i ? $w->{sites}[$i] : undef }
-sub site_word ($s) { { T => 'town', D => 'dungeon', W => 'warden lair', K => 'the First Hearth', '+' => 'wayshrine', '?' => 'curiosity', H => 'your hold', C => 'your land', X => 'war host' }->{ $s->{t} } }
+sub site_word ($s) { { T => 'town', D => 'dungeon', W => 'warden lair', K => 'the First Hearth', '+' => 'wayshrine', '?' => 'curiosity', H => 'your hold', C => 'your land', X => 'war host', L => 'lord\'s hold' }->{ $s->{t} } }
 sub tile ($w, $x, $y) { $x < 0 || $y < 0 || $x >= $W || $y >= $H ? '~' : substr $w->{map}[$y], $x, 1 }
 sub biome_at ($w, $x, $y) { $BY{ tile($w, $x, $y) } }
 sub danger_at ($w, $x, $y) { max(1, ord(substr $w->{lvl}[$y], $x, 1) - 64) }
@@ -226,8 +226,22 @@ sub tame ($w, $x, $y, $r) {    # returns how many squares are newly won
     for my $q (max(0, $y - $r) .. min($H - 1, $y + $r)) { for my $p (max(0, $x - 2 * $r) .. min($W - 1, $x + 2 * $r)) {
         next if tile($w, $p, $q) eq '~' || (($p - $x) / 1.7)**2 + ($q - $y)**2 > $r * $r * (.75 + (($p * 7 + $q * 13) % 5) / 10) + .5 || tamed_at($w, $p, $q);
         substr($w->{tame}[$q], $p, 1) = '1'; $n++;
+        substr($w->{realm}[$q], $p, 1) = '0' if $w->{realm};
     } }
     reveal_around($w, $x, $y, $r);
+    return $n;
+}
+# Land of the rival lords: {realm} holds rows of digits, 0 for nobody, else the lord's place in {lords} plus one.
+sub realm_at ($w, $x, $y) { $w->{realm} && $x >= 0 && $y >= 0 && $x < $W && $y < $H ? substr($w->{realm}[$y], $x, 1) : 0 }
+sub realm_size ($w, $who) { my $n = 0; $n += () = $_ =~ /$who/g for @{ $w->{realm} || [] }; $n }
+sub seize ($w, $who, $x, $y, $r, $force = 0) {    # who: a digit. force: the hero's own land falls too. Returns squares gained
+    $w->{realm} ||= [map { '0' x $W } 1 .. $H];
+    my $n = 0;
+    for my $q (max(0, $y - $r) .. min($H - 1, $y + $r)) { for my $p (max(0, $x - 2 * $r) .. min($W - 1, $x + 2 * $r)) {
+        next if tile($w, $p, $q) eq '~' || (($p - $x) / 1.7)**2 + ($q - $y)**2 > $r * $r * (.75 + (($p * 7 + $q * 13) % 5) / 10) + .5 || realm_at($w, $p, $q) eq $who;
+        if (tamed_at($w, $p, $q)) { next unless $force; substr($w->{tame}[$q], $p, 1) = '0' }
+        substr($w->{realm}[$q], $p, 1) = $who; $n++;
+    } }
     return $n;
 }
 sub lay_road ($w, $x, $y, $tx, $ty) {

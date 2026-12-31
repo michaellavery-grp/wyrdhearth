@@ -15,7 +15,7 @@ my %MOVE = (UP => [0, -1], DOWN => [0, 1], LEFT => [-1, 0], RIGHT => [1, 0], k =
     y => [-1, -1], u => [1, -1], b => [-1, 1], n => [1, 1]);
 our %ELCOL = (phys => 'white', fire => 'orange', frost => 'ice', storm => 'yellow', holy => 'yellow', shadow => 'purple', nature => 'lime', arcane => 'pink', burn => 'orange', poison => 'lime');
 my %SPARK = (fire => '*', frost => '*', storm => '/', holy => '+', shadow => '%', nature => '&', arcane => '*', phys => '-');
-my @ROCK = ([' _^_ ', '/  .\\'], [' .%. ', '(%%%)'], ['.---.', '(~ ~)']);
+my @ROCK = ([' _^_ ', '/  .\\'], [' .%. ', '(%%%)'], ['.---.', '(~ ~)'], ['[#|#]', '[|#|]', '[#|#]'], ['/===\\', '|+|+|', '|+|+|'], ['[# .]', '[. #]', '[#..]']);
 
 sub mirror ($t) { (my $r = reverse $t) =~ tr{/\\()<>[]\{\}}{\\/)(><][\}\{}; $r }
 sub sprite ($s) { my @a = @{ $SPRITE{ $s->{art} } }[0, 1]; $s->{side} ? map { mirror($_) } @a : @a }
@@ -94,7 +94,7 @@ sub draw ($g, $w, %o) {    # o: now, cx, cy, reach, flash => stack, note, keys
         my ($py, $px) = ($y0 + $y * $CH, $x0 + $x * $CW);
         my $k = "$x,$y";
         my $rk = $w->{rock}{$k};
-        if (defined $rk) { $ui->put($py + $_, $px, $ROCK[$rk][$_], $rk == 2 ? 'blue' : $B->{col}) for 0, 1 }
+        if (defined $rk) { my $a1 = $ROCK[$rk == 3 && $w->{brick}{$k} < 60 ? 5 : $rk]; $ui->put($py + $_, $px, $a1->[$_], $rk == 2 ? 'blue' : $rk == 3 ? 'white' : $rk == 4 ? 'tan' : $B->{col}, $rk > 2 ? 1 : 0) for 0 .. $#$a1 }
         elsif (($x * 31 + $y * 17) % 3 == 0) { $ui->put($py + ($x + $y) % 3, $px + ($x * 3 + $y) % 5, substr($B->{g}, ($x + $y) % length $B->{g}, 1), 'dim') }
         if ($o{reach} && $o{reach}{$k} && $o{reach}{$k}[0]) { $ui->put($py + 1, $px + 2, '.', 'lime', 1) }
         if (defined $o{cx} && $x == $o{cx} && $y == $o{cy}) { $ui->put($py + 1, $px, '[', 'yellow', 1); $ui->put($py + 1, $px + 4, ']', 'yellow', 1) }
@@ -116,6 +116,7 @@ sub draw ($g, $w, %o) {    # o: now, cx, cy, reach, flash => stack, note, keys
     my $y = $y0 + $CH * $Wyrdhearth::War::ROWS;
     my $t = defined $o{cx} ? $w->at($o{cx}, $o{cy}) : undef;
     $ui->put($y, 1, substr(brief($w, $t, $o{now}), 0, $C - 2), $t->{side} ? 'orange' : 'tan') if $t;
+    if (!$t && defined $o{cx} && $w->{brick}{"$o{cx},$o{cy}"}) { $ui->put($y, 1, ($w->{rock}{"$o{cx},$o{cy}"} == 4 ? 'The gate' : 'The wall') . ': it can take ' . int($w->{brick}{"$o{cx},$o{cy}"} + .99) . ' more harm.' . ($o{now} && $w->{siege} ? ' You do about ' . int($w->batter($o{now})) . '.' : ''), 'orange') }
     my $n = $R - $y - 3;
     my @l = map { $ui->wrap($_, $C - 3) } @{ $w->{log} }[max(0, @{ $w->{log} } - $n) .. $#{ $w->{log} }];
     @l = @l[-$n .. -1] if @l > $n;
@@ -158,6 +159,7 @@ sub watch ($g, $w) {
                 $wait->(28);
             }
         }
+        elsif ($what eq 'wall') { my ($y, $x) = $mid->(\%o); draw($g, $w); $ui->put($y, $x - 2, sprintf('-%-4d', $o{n}), 'yellow', 3); $ui->flush; $wait->(200) }
         elsif ($what eq 'hit') { draw($g, $w, flash => $o{to}, fcol => $ELCOL{ $o{el} } || 'yellow', note => "-$o{n}"); $wait->(150) }
         elsif ($what eq 'mend') { draw($g, $w, flash => $o{to}, fcol => 'lime', note => "+$o{n}"); $wait->(130) }
         elsif ($what eq 'spell') { spell($g, $w, $wait, $mid, %o) }
@@ -218,7 +220,8 @@ sub run ($g, $w) {    # plays the battle to its end and returns how it ended
         }
         elsif ($k eq 'ENTER' || $k eq ' ') {
             my $t = $w->at($cx, $cy);
-            if (!$t) { $w->act('move', x => $cx, y => $cy) or $say->('They cannot get there.') }
+            if (!$t && $w->{brick}{"$cx,$cy"}) { $w->{siege} ? $w->act('break', x => $cx, y => $cy) || $say->('Too far to reach the wall this turn.') : $say->('That wall is yours. Leave it standing.') }
+            elsif (!$t) { $w->act('move', x => $cx, y => $cy) or $say->('They cannot get there.') }
             elsif ($t->{side}) { ($w->can_shoot($s) ? $w->act('shoot', t => $t) : $w->act('attack', t => $t)) or $say->($s->{st}{root} ? 'They are held fast, and cannot reach.' : 'Too far to reach this turn.') }
             elsif ($s->{fl}{heal} && $t->{n} * $t->{mhp} && Wyrdhearth::War::total($t) < $t->{start} * $t->{mhp}) { $w->act('mend', t => $t) }
             elsif ($t == $s) { $w->act('defend') } else { $say->('They are on your side.') }
@@ -244,7 +247,7 @@ sub run ($g, $w) {    # plays the battle to its end and returns how it ended
         elsif ($k eq 'v') { my $t = $w->at($cx, $cy); $ui->say(ucfirst($t->{many}), [(map { [$_, $t->{col}] } sprite($t)), '', brief($w, $t, $s), ($t->{fam} ? "Weak to $FAMILY{ $t->{fam} }{weak}." : ()), '', Wyrdhearth::War::trait_lines($t)]) if $t }
         elsif ($k eq 'g') { $ui->say('What has happened', [@{ $w->{log} }[max(0, @{ $w->{log} } - 40) .. $#{ $w->{log} }]], w => 74) }
         elsif ($k eq 'f') { $w->flee if $ui->confirm('Sound the retreat', 'Leave the field? One in five will not get away.') }
-        elsif ($k eq '?') { $ui->say('On the field', ['Stacks act in order of speed. The number under each is how many still stand. Green dots show where the acting stack can go.', '',
+        elsif ($k eq '?') { $ui->say('On the field', ['In a siege a wall stands between the two sides. Whoever is outside must break a gap in it: point at the wall or the gate and press Enter. Flyers go over it, and arrows do too.', '', 'Stacks act in order of speed. The number under each is how many still stand. Green dots show where the acting stack can go.', '',
             'Move the brackets with the arrows and press Enter: on an empty square to go there, on a foe to strike or shoot, on a hurt friend to mend it (healers only), on itself to dig in.', '', 'Tab  the next foe in reach', 'c    your own spell or skill, once a round', 'd    dig in: a third less harm until its next turn', 'w    wait until the others have moved', 'a    let your captains fight; any key takes over again', 'v    look closely, g  what has happened so far', 'f    flee', '',
             'A struck stack strikes back once a round. Archers are poor at close quarters, so guard them. Marks beside a stack: r held, z stunned, ! afraid, * burning, p poisoned, # dug in.', '', 'Your followers fight as a stack of their own. Those who fall are only wounded.'], w => 72) }
     }

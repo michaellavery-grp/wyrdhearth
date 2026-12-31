@@ -361,13 +361,13 @@ sub host_camp ($g, $s) {
 }
 # A battle on the field. Takes losses from the armies given (the first pays first), and returns how it
 # ended and War's report. The hero's own life is not at stake, but pride and purse are.
-sub battle ($g, $army, $host, %o) {
+sub battle ($g, $army, $host, %o) {    # o: home => a second army, walls, fwalls
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     my @from = ($army, $o{home} || ());
     my %all; for my $a1 (@from) { $all{$_} += $a1->{$_} for keys %$a1 }
     $g->{fighting} = 1;
     if ($h->{hard}) { $S->{infight} = 'field'; $g->store }
-    my $w = Wyrdhearth::War->new(h => $h, army => \%all, host => $host, walls => $o{walls} || 0);
+    my $w = Wyrdhearth::War->new(h => $h, army => \%all, host => $host, walls => $o{walls} || 0, fwalls => $o{fwalls} || 0);
     $w->{morale} = Wyrdhearth::Field::speech($g, $w) + clamp(int(mod($w->{d}{pre}) / 2), -1, 3);
     my $end = Wyrdhearth::Field::run($g, $w);
     $g->{fighting} = 0;
@@ -500,7 +500,7 @@ sub raid_battle ($g) {
     my $k = $h->{hold};
     my $host = delete $k->{foe} || make_host(biome_at($S->{w}, $k->{x}, $k->{y}), $g->host_size * .8);
     my $wl = $k->{rooms}{walls} || 0;
-    $ui->say('Raid!', ["Torches on the hill, in good order, and drums behind them. $host->{n} have come for $k->{name}.", '', host_lines($host), '', $wl ? 'Your walls will break the worst of it: ' . 6 * $wl . '% less harm to your side.' : 'You have no walls to stand behind.', $g->_odds(army => { map { $_ => ($h->{army}{$_} || 0) + ($k->{army}{$_} || 0) } @UNITS }, host => $host, walls => $wl)]);
+    $ui->say('Raid!', ["Torches on the hill, in good order, and drums behind them. $host->{n} have come for $k->{name}.", '', host_lines($host), '', $wl ? 'They must break your walls to reach you, and the walls spare your side ' . 6 * $wl . '% of the harm.' : 'You have no walls to stand behind.', $g->_odds(army => { map { $_ => ($h->{army}{$_} || 0) + ($k->{army}{$_} || 0) } @UNITS }, host => $host, walls => $wl)]);
     my ($end) = $g->battle($k->{army}, $host, home => $h->{army}, walls => $wl);
     if ($end eq 'won') { $g->_field_spoils($host, int(host_strength($host) * .8)) }
     else { my $n = int($k->{coffer} / 2); $k->{coffer} -= $n; $ui->say('Ashes', "They take $n gold from the coffer, drink the cellar dry, and go.") }

@@ -13,8 +13,10 @@ use Wyrdhearth::Data;
 use Wyrdhearth::Realm;
 use Wyrdhearth::Rules ();
 BEGIN { Wyrdhearth::Rules->import(grep { $_ ne "reach" } @Wyrdhearth::Rules::EXPORT) }    # a stack has a reach of its own here
-our @EXPORT_OK = qw(unit army_size army_strength unit_strength make_host host_strength trait_lines dwelling_cost field_text engine_text);
+our @EXPORT_OK = qw(unit army_size army_strength unit_strength make_host host_strength trait_lines dwelling_cost field_text engine_text lord_host);
 our ($COLS, $ROWS, $DUSK) = (12, 6, 30);
+our @LEAD = (.012, .008, 6);    # what each level of a rival lord is worth: harm done, harm spared, and the strength of their spell
+our $TOWER = 30;    # what the archers on a wall do each round, per level of the wall
 our $PACE = .5;    # lower makes battles longer
 
 # ------------------------------------------------------------ units
@@ -49,28 +51,47 @@ sub engine_text ($k, $l) { my $v = $ENGINE{$k}[3][$l - 1]; sprintf $ENGINE{$k}[1
 # { b => biome, n => name, units => [[row, how many]...] } of about the given strength
 sub make_host ($biome, $s) {
     my $H = $HOST{$biome} || $HOST{meadow};
-    my @r = grep { unit_strength(_foe($biome, $_)) * 2 <= $s * .4 } 0 .. $#{ $H->{units} };
+    my $host = { b => $biome, n => pick(@{ $H->{n} }) };
+    $host->{units} = _fill($host, $s, $#{ $H->{units} });
+    return $host;
+}
+# The same for a rival lord, out of the soldiers any lord of that people and craft can train.
+# lord: { name, race, cls, lvl, up => improved }; own: the lord is there in person, with a household.
+sub lord_host ($lord, $s, $own = 1) {
+    my $host = { b => "$lord->{race}:$lord->{cls}", n => "The army of $lord->{name}", lord => $lord };
+    my $u = $own ? unit_strength(_foe($host, 9)) * 5 : 0;
+    $host->{units} = _fill($host, max(60, $s - $u), 5);
+    push @{ $host->{units} }, [9, 5] if $own;
+    return $host;
+}
+sub _fill ($host, $s, $last) {
+    my @r = grep { unit_strength(_foe($host, $_)) * 2 <= $s * .4 } 0 .. $last;
     @r = (0, 1) if @r < 2;
     my @w = map { .6 + rand .8 } @r;
     my $t = sum0(@w);
-    my @u = map { [$r[$_], max(1, int($s * $w[$_] / $t / unit_strength(_foe($biome, $r[$_])) + .5))] } 0 .. $#r;
-    return { b => $biome, n => pick(@{ $H->{n} }), units => \@u };
+    return [map { [$r[$_], max(1, int($s * $w[$_] / $t / unit_strength(_foe($host, $r[$_])) + .5))] } 0 .. $#r];
 }
-sub _foe ($biome, $i) {
-    my ($one, $many, $t, $fam, $art, $col, $hp, $dm, $spd, $fl) = @{ ($HOST{$biome} || $HOST{meadow})->{units}[$i] };
+sub _foe ($host, $i) {
+    if (my $l = $host->{lord}) {
+        my $T = $i < 5 ? $TIER{ 't' . ($i + 1) } : $TIER{cls};
+        return { %{ _spec("e$i", $i < 5 ? $ROSTER{ $l->{race} }[$i] : $CHAMPION{ $l->{cls} }, $l->{up}, $T) }, key => "e$i", fam => $l->{cls} eq 'necromancer' && $i < 9 ? 'undead' : 'folk' } if $i < 9;
+        my $r = $RETAINER{ $CLASS{ $l->{cls} }{style} };
+        return { %{ _spec('e9', ["housecarl of $l->{name}", "housecarls of $l->{name}", '', '', '', $r->[0], 'yellow', 1, 1, 5, $r->[1]], 0, { hp => 40 + 5 * $l->{lvl}, dmg => 6 + .7 * $l->{lvl} }) }, fam => 'folk' };
+    }
+    my ($one, $many, $t, $fam, $art, $col, $hp, $dm, $spd, $fl) = @{ ($HOST{ $host->{b} } || $HOST{meadow})->{units}[$i] };
     return { %{ _spec("e$i", [$one, $many, '', '', '', $art, $col, $hp, $dm, $spd, $fl], 0, $TIER{$t}) }, fam => $fam };
 }
-sub host_strength ($host) { int sum0(map { $_->[1] * unit_strength(_foe($host->{b}, $_->[0])) } @{ $host->{units} }) }
-sub host_units ($host) { map { { %{ _foe($host->{b}, $_->[0]) }, n => $_->[1] } } grep { $_->[1] > 0 } @{ $host->{units} } }
+sub host_strength ($host) { int sum0(map { $_->[1] * unit_strength(_foe($host, $_->[0])) } @{ $host->{units} }) }
+sub host_units ($host) { map { { %{ _foe($host, $_->[0]) }, n => $_->[1] } } grep { $_->[1] > 0 } @{ $host->{units} } }
 
 # ------------------------------------------------------------ a battle
-# h: the hero; army: { key => n }; host; morale; walls (fighting at home). The hero's followers join as
+# h: the hero; army: { key => n }; host; morale; walls (fighting at home) or fwalls (they are at home), 0-3. The hero's followers join as
 # a stack of their own. eye: called with (event, %details) as things happen.
 sub new ($class, %o) {
     my $h = $o{h};
     my $k = $h->{hold} || {};
     my $w = bless { h => $h, d => derive($h), st => [], rock => {}, round => 0, log => [], queue => [], late => [], buff => {}, casts => 0, cast => 0, morale => $o{morale} || 0, walls => $o{walls} || 0,
-        tent => $k->{tent} || 0, bolt => $k->{bolt} || 0, biome => $o{host}{b}, name => $o{host}{n}, eye => $o{eye} || sub { } }, $class;
+        tent => $k->{tent} || 0, bolt => $k->{bolt} || 0, biome => $o{host}{ground} || $o{host}{b}, fatk => 1, fdef => 1 - .06 * ($o{fwalls} || 0), brick => {}, lord => $o{host}{lord}, name => $o{host}{n}, eye => $o{eye} || sub { } }, $class;
     my $m = max(map { mod($w->{d}{$_}) } qw(mig agi));
     $w->{atk} = 1 + .03 * max(0, $m) + .02 * max(0, $h->{lvl} - 15);
     $w->{def} = 1 - min(.35, .03 * max(0, mod($w->{d}{vig})) + .02 * max(0, $h->{lvl} - 15) + .06 * $w->{walls});
@@ -78,11 +99,10 @@ sub new ($class, %o) {
     if ($h->{ret} && $h->{ret}{n} > 0 && !$o{alone}) {
         my (undef, $one, $many) = calling($h);
         my ($hp, $dm) = ret_unit($h);
-        my $s = $CLASS{ $h->{cls} }{style};
-        my $fl = { guard => { wall => 1 }, volley => { shoot => 12 }, ambush => { noret => 1 }, spell => { shoot => 10, magic => 1 }, choir => { heal => 1 }, hex => { fear => 40 }, horde => { drain => 1 } }->{$s};
-        my $art = { guard => 'shield', volley => 'bow', ambush => 'foot', spell => 'wizard', choir => 'priest', hex => 'drum', horde => 'skull' }->{$s};
+        my ($art, $fl) = @{ $RETAINER{ $CLASS{ $h->{cls} }{style} } };
         $w->_add(0, { key => 'ret', one => $one, many => $many, art => $art, col => 'orange', fl => $fl, hp => $hp, dmg => $dm * 1.6, spd => 4, n => $h->{ret}{n} });
     }
+    if (my $l = $w->{lord}) { $w->{fatk} = 1 + $LEAD[0] * $l->{lvl}; $w->{fdef} *= 1 - $LEAD[1] * $l->{lvl} }    # they can lead as well
     my @foe = host_units($o{host});
     while (@foe < 6 && (my ($big) = sort { $b->{n} <=> $a->{n} } grep { $_->{n} >= 24 } @foe)) {    # a great mob comes in two halves
         my $half = int($big->{n} / 2);
@@ -99,7 +119,15 @@ sub new ($class, %o) {
             for my $i (0 .. $#$l) { $l->[$i]{y} = int(($i + .5) * $ROWS / @$l); $l->[$i]{x} = $side ? $COLS - 1 - $x : $x }
         }
     }
-    for (1 .. 2 + int rand 4) { $w->{rock}{ (4 + int rand 4) . ',' . int(rand $ROWS) } = int rand 3 }
+    my $lv = $o{walls} || $o{fwalls} || 0;
+    for (1 .. 2 + int rand 4) { $w->{rock}{ ($lv ? 5 + int rand 2 : 4 + int rand 4) . ',' . int(rand $ROWS) } = int rand 3 }
+    if ($lv) {    # a wall from edge to edge, with a gate in it. Whoever is outside has to break through, or fly
+        $w->{tower} = $lv;
+        $w->{siege} = $o{walls} ? 0 : 1;    # the side that is at home
+        my $x = $o{walls} ? 3 : $COLS - 4;
+        my $gate = 1 + int rand($ROWS - 2);
+        for my $y (0 .. $ROWS - 1) { $w->{rock}{"$x,$y"} = $y == $gate ? 4 : 3; $w->{brick}{"$x,$y"} = (0, 90, 180, 300)[$lv] * ($y == $gate ? .6 : 1) }
+    }
     return $w;
 }
 sub _add ($w, $side, $u) {
@@ -207,6 +235,17 @@ sub _round ($w) {
             $w->say('The bolt-thrower hits ' . label($t) . ($n ? ": $n fall." : '.'));
         }
     }
+    if (my $l = $w->{lord}) {    # the other lord has a spell too
+        my ($name, $el) = @{ $LORD{ $l->{cls} }{spell} };
+        if (my $t = pick(grep { worth($_) } $w->all(0))) {
+            $w->see('shot', x => $COLS, y => 0, to => $t, side => 1, ch => '*', col => 'pink');
+            my $n = $w->_harm($t, $LEAD[2] * $l->{lvl} * (.8 + rand .4) * ($w->{buff}{guard} ? .75 : 1), $el);
+            $w->say("$l->{name}: $name! " . ($n ? "$n of " . label($t) . ' fall.' : ucfirst(label($t)) . ' stagger.'));
+        }
+    }
+    if (defined $w->{siege} && (my $lv = $w->{tower}) && %{ $w->{brick} }) {    # archers on the wall
+        if (my $t = pick($w->all(1 - $w->{siege}))) { my $n = $w->_harm($t, $TOWER * $lv * (.8 + rand .4)); $w->say('Archers on the wall find ' . label($t) . ($n ? ": $n fall." : '.')) }
+    }
     $w->{cast} = 0;
     $w->{queue} = [sort { $w->speed($b) <=> $w->speed($a) || $a->{side} <=> $b->{side} || $a->{id} <=> $b->{id} } shuffle $w->all];
     $w->see('round', n => $w->{round});
@@ -235,11 +274,13 @@ sub _harm ($w, $t, $dmg, $el = 'phys') {    # returns how many fell
     }
     return $was - $t->{n};
 }
+# Harm done to a wall. Big things are good at it.
+sub batter ($w, $s) { $s->{n} * $s->{dmg} * $PACE * ($s->{side} ? 1 : $w->{atk}) * ($s->{fl}{blast} || $s->{fl}{sweep} ? 1.5 : $s->{fl}{shoot} ? .5 : 1) }
 # Expected harm of $s on $t. o: far (shooting), moved
 sub guess ($w, $s, $t, %o) {
     my $f = $s->{fl};
     my $v = $s->{n} * $s->{dmg} * $PACE;
-    $v *= $s->{side} ? 1 : $w->{atk} * ($w->{buff}{might} ? 1.25 : 1);
+    $v *= $s->{side} ? $w->{fatk} : $w->{atk} * ($w->{buff}{might} ? 1.25 : 1);
     $v *= .67 if $s->{st}{fear};
     if ($o{far}) { $v *= .5 if gap($s, $t) > 7 && !$f->{magic} }
     else {
@@ -249,7 +290,7 @@ sub guess ($w, $s, $t, %o) {
     }
     $v *= .75 if $t->{fl}{wall} && !$f->{magic};
     $v *= .7 if $t->{st}{guard};
-    $v *= $w->{def} * ($w->{buff}{guard} ? .75 : 1) if !$t->{side};
+    $v *= $t->{side} ? $w->{fdef} : $w->{def} * ($w->{buff}{guard} ? .75 : 1);
     return $v;
 }
 sub _strike ($w, $s, $t, $verb, %o) {
@@ -320,6 +361,18 @@ sub act ($w, $what, %o) {
         $w->_strike($s, $_, 'sweep over', mul => .4) for @near;
         if ($t->{n} > 0 && !$s->{fl}{noret} && !$t->{struck}++) { $w->see('clash', who => $t, to => $s); $w->_strike($t, $s, 'strike back at') }
         if ($s->{fl}{twice} && $s->{n} > 0 && $t->{n} > 0) { $w->_strike($s, $t, 'strike again at') }
+    }
+    elsif ($what eq 'break') {    # batter the wall
+        my $k = "$o{x},$o{y}";
+        return 0 unless $w->{brick}{$k};
+        my $r = $w->reach($s);
+        my $c = $w->stand($s, { x => $o{x}, y => $o{y} }, $r) or return 0;
+        $w->_walk($s, $c, $r);
+        my $v = $w->batter($s);
+        my $word = $w->{rock}{$k} == 4 ? 'gate' : 'wall';
+        $w->see('wall', x => $o{x}, y => $o{y}, n => int $v);
+        if (($w->{brick}{$k} -= $v) <= 0) { delete $w->{brick}{$k}; delete $w->{rock}{$k}; $w->say(label($s) . " bring down the $word!") }
+        else { $w->say(label($s) . " batter the $word: " . ceil($w->{brick}{$k}) . ' more will do it.') }
     }
     else { return 0 }
     $w->_done;
@@ -399,6 +452,18 @@ sub ai ($w, $s) {
     my $far = $w->reach($s, 99);    # nobody in reach: close in on the nearest
     my ($k, $n);
     for my $t (@foe) { my $c = $w->stand($s, $t, $far) or next; ($k, $n) = ($c, $far->{$c}[0]) if !defined $n || $far->{$c}[0] < $n }
+    if (!$k && defined $w->{siege} && $w->{siege} != $s->{side} && %{ $w->{brick} }) {    # there is a wall in the way: the nearest piece, gates first
+        my ($b, $c, $v);
+        for my $q (sort keys %{ $w->{brick} }) {
+            my %q; @q{qw(x y)} = split /,/, $q;
+            my $p = $w->stand($s, \%q, $far) or next;
+            my $cost = $far->{$p}[0] + $w->{brick}{$q} / 60;
+            ($b, $c, $v) = (\%q, $p, $cost) if !defined $v || $cost < $v;
+        }
+        return ('defend') unless $b;
+        return ('break', %$b) if $far->{$c}[0] <= $w->speed($s);
+        ($k, $n) = ($c, $far->{$c}[0]);
+    }
     return ('defend') unless $k && $n;
     if ($s->{fl}{fly}) {
         my $r = $w->reach($s);

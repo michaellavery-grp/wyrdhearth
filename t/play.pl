@@ -7,7 +7,7 @@ my $N = $ENV{WYRD_KEYS} || 2500;
 my $X = $ENV{WYRD_SEED} || 0;    # added to every seed, for longer hunts
 $SIG{__WARN__} = sub { die "warning: @_" };
 
-my @bag = (('ENTER') x 14, ('UP', 'DOWN', 'LEFT', 'RIGHT') x 5, qw(h j k l y u b n) x 2, ('a') x 10, 1 .. 6, ('x') x 8, ('>') x 4, qw(d e e i c c c C a a p f o g g g m r t s v B S E A TAB PGUP PGDN < ?), ('ESC') x 6, ' ');
+my @bag = (('ENTER') x 14, ('UP', 'DOWN', 'LEFT', 'RIGHT') x 5, qw(h j k l y u b n) x 2, ('a') x 10, 1 .. 6, ('x') x 8, ('>') x 4, qw(d e e i c c c C a a p f o g g g m r t s v B S E A L TAB PGUP PGDN < ?), ('ESC') x 6, ' ');
 sub game { my ($r, $c, $dir) = @_; my $left = $N; Wyrdhearth::Game->new(dir => $dir, pause => 0, ui => Wyrdhearth::UI::Fake->new($r, $c, sub { die { out => 1 } if $left-- <= 0; $bag[rand @bag] })) }
 sub hero {
     my ($g, $race, $cls, $lv, $hard) = @_;
@@ -89,6 +89,26 @@ if (!$only || $only eq 'lands') {    # the Founding, then armies, by a player wh
             my ($s) = grep { $_->{t} eq 'X' && !$_->{done} } @{ $S->{w}{sites} }; $g->host_camp($s) if $s; $g->raid_battle if chance(30); $g->travel if chance(20); $g->world_map if chance(10) } }), "a $c leads an army"); neat($g, "army $c");
         ok(!(grep { $_ < 1 } values %{ $h->{army} }, values %{ $h->{hold}{army} }), 'no empty stacks') or diag(explain($h->{army}, $h->{hold}{army}));
         cmp_ok($h->{gold}, '>=', 0, 'no debts');
+    }
+}
+if (!$only || $only eq 'lords') {    # four rivals, met by a player who presses anything
+    srand($X + 17 + ($ENV{WYRD_HALF} || 0));
+    for my $c ($ENV{WYRD_HALF} ? @CLASSES[$ENV{WYRD_HALF} == 1 ? (0 .. 3) : (4 .. 7)] : @CLASSES) {
+        my $g = game(@{ pick(@sizes) }, tempdir(CLEANUP => 1)); $g->{pause} = 1 if chance(40);
+        my $keep = chance(70);
+        my $h = hero($g, pick(@RACES), $c, $keep ? 18 : 11, chance(20)); my $S = $g->{S}; my $w = $S->{w};
+        if ($keep) { claim($g); site_at($w, @$S{qw(x y)})->{t} = 'H'; $h->{hold} = { type => 'lodge', name => 'Testhold', x => $S->{x}, y => $S->{y}, rooms => { walls => 2, hall => 1 }, garrison => 2, stash => [], coffer => 900, raids => 2, next => 400, tent => 1 }; $g->war_state }
+        ok(drive($g, sub { $g->lords_daily; while (1) {
+            $g->pass(6); $h->{gold} += 3000; $h->{hp} = derive($h)->{hp}; $h->{fp} = 60; $S->{dun} = undef;
+            $h->{army}{$_} += 12 for pick(qw(t1 t2)), pick(qw(t3 cls)); $h->{ret}{n} = max(4, $h->{ret}{n});
+            my $l = pick($g->lords) or next; my $r = int rand 7;
+            if ($r == 0) { $g->meet($l, chance(50)) }
+            elsif ($r == 1 && $l->{hold}) { $g->keep_visit($w->{sites}[ $l->{hold}{site} ]) }
+            elsif ($r == 2 && $keep && $g->at_war($l)) { @$S{qw(x y)} = @{ $h->{hold} }{qw(x y)}; $S->{siege} = $l->{i}; $g->hold_menu }
+            elsif ($r == 3) { $g->lords_screen } elsif ($r == 4) { $g->chase($l) } elsif ($r == 5) { $g->world_map } else { $g->_turn for 1 .. 8 }
+        } }), "a $c among lords"); neat($g, "lords $c");
+        ok(!(grep { $_ < 1 } values %{ $h->{army} }, values %{ ($h->{hold} || {})->{army} || {} }), 'no empty stacks');
+        cmp_ok($h->{gold}, '>=', 0, 'no debts'); ok(!(grep { $_->{gold} < 0 || $_->{str} < 1 } $g->lords), 'nor for them');
     }
 }
 if (!$only || $only eq 'far') {    # a long bare corridor with one foe in it

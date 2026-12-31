@@ -291,6 +291,32 @@ some gold and most of your health, but not your life.
 
 ![Cinderbolt lands among the cairn hounds](screenshots/field.png)
 
+## Rival lords
+
+You are not the only one who was called. From level 9 four other lords share the map (`L`), each of a different craft,
+and they do not wait for you. They look for a homeland, raise a hold (`M`), widen their borders in their own colours,
+empty dungeons before you get there, scatter war hosts, and burn each other's walls down. Press `L` to see how everyone
+stands.
+
+![Rivals: their lands, and one of them on the road](screenshots/rivals.png)
+
+Each decides for itself, by weighing everything on the map. A warrior goes for the biggest fight in reach and often
+overrates the army behind them; a rogue strikes only where nobody is looking; a paladin builds first and keeps a truce to
+the day; a mage would rather be left alone with a dungeon. If one is marching on your hold, you are told how strong they are and when they will arrive.
+
+**On the road** you can ask for news, make a present, propose a truce, challenge them to single combat (nobody dies of
+it, and the winner takes a prize), or give battle. What they have plundered, they carry, and you can win it.
+
+**Sieges** work both ways. A wall with a gate stands across the field, with archers on it, and whoever is outside must
+batter through, fly over, or shoot across. If you are at home when a lord comes you can man the walls, pay them, or bar
+the door and hope. If you are away, those you left behind manage by themselves; a sacked hold loses gold, a level of one of its
+rooms, and some border land, but never the hold itself.
+
+![Outside the walls](screenshots/siege.png)
+
+**Take a lord's hold** and you choose: swear them to your service, for gold and soldiers every week, or turn them out
+and keep the land, until somebody new comes up the road. With three oaths you are High Lord.
+
 ## Keys
 
 | | |
@@ -302,6 +328,7 @@ some gold and most of your health, but not your life.
 | `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere, between fights |
 | `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills or spells, defend, item, orders, study, flee |
 | arrows, Enter, Tab, `c` `d` `w` `a` `v` | the field: point and act, next foe, spell, dig in, wait, let your captains fight, look closely |
+| `L` | the lords of the land: how everyone stands, and go to meet them |
 | `S` `Q` `?` | save, save and quit, help |
 
 Saves live in `~/.wyrdhearth`; set `WYRDHEARTH_HOME` to move them. The game also saves by itself.
@@ -312,6 +339,11 @@ Saves live in `~/.wyrdhearth`; set `WYRDHEARTH_HOME` to move them. The game also
 `tools/balance.pl` and `tools/pacing.pl` show how hard fights are and how long levels take. `tools/worth.pl` checks the game's item ratings against simulated fights.
 
 ## Credits
+
+The rival lords' way of thinking (give every place a value, let each ruler weigh it differently, and let some of them
+misjudge it) was inspired by the kings of [Curse of War](https://github.com/a-nikolaev/curseofwar) by Alexey Nikolaev. The
+code here is our own.
+
 
 **Concept, direction and playtesting:** [Spike](https://github.com/michaellavery-grp), whose orc
 warrior found the bugs that the tests did not.

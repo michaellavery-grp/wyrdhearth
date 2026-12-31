@@ -7,7 +7,7 @@
 
 ```bash
 ./launch_wyrdhearth.sh                      # needs 80 x 24
-prove -j8 t                                 # everything, about 25 seconds
+prove -j8 t                                 # everything, about 35 seconds
 WYRD_SEED=500 WYRD_KEYS=8000 perl t/play_wild.t   # a longer random hunt
 perl tools/balance.pl 120 [normal|open|warden|king]    # win % / health left % / rounds, by class and level
 perl tools/worth.pl orc,warrior,7 [fights]  # item_score's worth of each bonus against simulated fights
@@ -25,6 +25,7 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - `Realm.pm`: tables for guilds, the Founding, armies and war hosts. No logic.
 - `Lands.pm`: same class as Game; guilds, the Founding, won land, dwellings, hosts, raids. `War.pm`: the army battle engine,
   no screen, with `autoplay` and `forecast`. `Field.pm`: its screen.
+- `Lords.pm`: same class; the rival lords: their days, marches, sieges, talk, and the `L` screen. Their tables are `%LORD` in Realm.pm.
 - `World.pm`: overworld and dungeon generation, paths, line of sight.
 - `Game.pm`: title, creation, overworld, encounters, levels, death. `Places.pm`: same class; towns, dungeons, holds.
 - `UI.pm`: widgets over five primitives, with `UI::Term` (Curses) and `UI::Fake` (tests).
@@ -77,8 +78,21 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
   biome underneath stays, so culls and `biome_at` still work. Looks are `{land}` in `%HEART`: keep them unlike any biome's.
 - Armies: home `{hold}{army}`, marching `{army}`, dwellings `{hold}{dw}{unit}{l, stock}`, engines `{hold}{tent}` and `{bolt}`,
   hosts are sites of type `X` with `{host}` and `{till}`. Followers fight as the stack `ret`. Never leave a stack at 0: delete it.
+- Rival lords: `{lords}` (four seats, record described at the top of Lords.pm), `{lw}`, `{siege}`, `{news}`, all optional and
+  made by `lords_daily` on the first day at level 9 or more. `lords_move` runs from `pass`, one step per 3 hours. `_wishes`
+  lists what a lord could do with a value for each; `_lord_plan` picks; `_lord_there` does it. A new kind of goal needs a line in all
+  three and in `_doing`. Battles nobody watches use `clash`, which is only arithmetic.
+- Lords once crowded round the same few dungeons near the hero, far from home. What keeps them apart is in `_wishes`: `%taken`, `$picked`
+  and the two distances in `$near`. If they look stuck, check what they want before blaming `bfs_path`.
+- `pass` can run inside any menu, so nothing in it may open a window: put messages in `{news}`, and a lord at the gate in `{siege}`
+  (a place, which may be 0: test with `defined`). `_turn` and `hold_menu` deal with both.
+- Their land: `{w}{realm}`, rows of digits (seat plus one). A square is in `{tame}` or in `{realm}`, never both: use `tame` and `seize`.
+- Their armies: `lord_host`, a host with `{lord}`. Such a host leads and casts (`@LEAD` in War.pm); a plain war host does not.
+- Sieges: `walls` (you are inside) or `fwalls` (they are), 1-3. The wall is `{rock}` 3, the gate 4, and `{brick}` is what each still
+  takes. Even odds, played by the captains, are at about .85 of the enemy's strength in the open, 1.0 against walls and .7 behind them.
+- A lord's strength is held near the hero's by `lord_cap`. After changing it, play 200 days with nobody at the keys (see `t/lords.t`).
 - War reports what happens through its `eye` callback, and Field draws it. `War` itself must stay free of any screen, because
-  phase 2 (rival lords who roam, build holds and lay sieges) is meant to use it for battles nobody watches.
+  it is also played with nobody watching, by `forecast` and by the tests.
 - Tests are not fully repeatable even with `srand`, because Perl's hash order changes on every run. Never let a test depend
   on average luck: give loops a generous limit and a way out. If one fails now and then, run that file ten times.
 - This project is worked on from two computers (macOS, and Windows with WSL). `git fetch` and look before starting, and

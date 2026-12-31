@@ -17,6 +17,7 @@ sub visit ($g, $s) {
     return $g->log('Nothing is left here.', 'grey') if $s->{done} && $t ne 'H';
     return $g->land($s) if $t eq 'C';
     return $g->host_camp($s) if $t eq 'X';
+    return $g->keep_visit($s) if $t eq 'L';
     if ($t eq 'T') { $g->town($s) } elsif ($t eq 'H') { $g->hold_menu } elsif ($t eq '+') { $g->shrine($s) } elsif ($t eq '?') { $g->curiosity($s) }
     elsif ($t eq 'D') {
         $g->enter_dungeon($s) if $g->ui->confirm($s->{n}, "A dungeon of level $s->{lv}, " . plural($s->{floors}, 'floor') . ' deep' . (($s->{deep} || 1) > 1 ? "; you had reached floor $s->{deep}" : '') . '. ' . $g->_warn($s->{lv}) . ' Go in?');
@@ -924,6 +925,8 @@ sub hold_menu ($g) {
     $g->war_state;
     while (1) {
         $g->_raid_here if $S->{raid};
+        $g->siege_due if defined $S->{siege};
+        while (my $n = shift @{ $S->{news} || [] }) { $ui->say($n->[0], [@$n[1 .. $#$n]]) }
         my (undef, $one, $many) = calling($h);
         $many //= 'followers';
         my $lib = $k->{exp};

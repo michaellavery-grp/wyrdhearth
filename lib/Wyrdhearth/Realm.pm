@@ -3,7 +3,7 @@ package Wyrdhearth::Realm;
 use strict;
 use warnings;
 use Exporter 'import';
-our @EXPORT = qw(%HOMELAND %HEART %WILD %CLAIMANT %PARLEY @FOUND %ROSTER %CHAMPION %KIN %TIER @UNITS %HOST %SPRITE %TRAIT %ENGINE %CRY %GUILD @GUILD_AT);
+our @EXPORT = qw(%HOMELAND %HEART %WILD %CLAIMANT %PARLEY @FOUND %ROSTER %CHAMPION %KIN %TIER @UNITS %HOST %SPRITE %TRAIT %ENGINE %CRY %GUILD @GUILD_AT %LORD @LORD_COL %RETAINER);
 
 # ---------------------------------------------------------------- the Founding
 # race => class => [biome, kind of heart, its name, the name of the land]
@@ -277,6 +277,33 @@ our %SPRITE = (
     mammoth => [' .__,', '/||_J', 'M'], bird => ['\\\\ //', ' \V/>', 'v'], dragon => [' /^o<', '~##/ ', 'W'], bug => [' ,,, ', '<oOo>', 'x'],
     tree => ['(@@@)', '_/|\_', 'T'], dryad => [' @o@ ', ' )|( ', 'Y'], ghost => [' .-. ', '~(oo)', '~'], skull => [' .o. ', '/|=|/', 'i'],
     giant => [' (O) ', '/[#]\\', 'H'], golem => [' [o] ', '/[=]\\', 'H'], angel => ['\ O /', ' )|( ', 'V'],
+);
+# How the followers of each fighting style stand in a battle: [sprite, traits]
+our %RETAINER = (
+    guard => ['shield', { wall => 1 }], volley => ['bow', { shoot => 12 }], ambush => ['foot', { noret => 1 }], spell => ['wizard', { shoot => 10, magic => 1 }],
+    choir => ['priest', { heal => 1 }], hex => ['drum', { fear => 40 }], horde => ['skull', { drain => 1 }],
+);
+# ---------------------------------------------------------------- rival lords
+# What a lord of each craft wants. war, gold, land: how much battles, plunder and wide borders tempt them.
+# nerve: how many times stronger than a foe they like to be. eye: how far they misjudge that. is: for the screen.
+our @LORD_COL = qw(pink red purple orange ice);
+our %LORD = (
+    warrior => { spell => ['Break Them', 'phys'], war => 1.6, gold => .8, land => .9, nerve => 1.05, eye => .35, is => 'Goes where the fight is, and counts afterwards.', by => ['the Toll-Taker', 'Broken-Gate', 'the Unwelcome', 'Seven-Scars'],
+        hail => ['"You stand like somebody who has been hit before. Good."', '"Peace is just the bit where we eat."'], scorn => ['"I was going to come to you. This saves my boots."', '"That is your army? All of it?"'] },
+    paladin => { spell => ['Judgement', 'holy'], war => .8, gold => .7, land => 1.3, nerve => 1.4, eye => .15, is => 'Builds first, and keeps a truce to the day.', by => ['the Upright', 'of the Long Vow', 'the Unbending', 'Candle-Shield'],
+        hail => ['"Our people share a well. Let us keep it that way."', '"I have sworn a great many things. None of them against you."'], scorn => ['"I have prayed about you. The answer was regrettably clear."', '"You will be buried with every courtesy."'] },
+    ranger => { spell => ['Black-Feather Volley', 'phys'], war => .7, gold => 1.4, land => 1, nerve => 1.3, eye => .15, is => 'Wanders far, and knows what is hidden where.', by => ['Far-Walker', 'the Unfenced', 'Nine-Rivers', 'the Quiet Mile'],
+        hail => ['"I have been following you since Tuesday. You hum."', '"Mind the third ford. Something lives in it, now."'], scorn => ['"You walk loudly for somebody with enemies."', '"There is an arrow on you. There has been for an hour."'] },
+    rogue => { spell => ['Knives from Nowhere', 'phys'], war => 1.1, gold => 1.5, land => .7, nerve => 1.7, eye => .2, is => 'Strikes only where nobody is looking.', by => ['Soft-Hands', 'the Late Guest', 'Two-Ledgers', 'of No Address'],
+        hail => ['"Friend! Check your pockets. No, it is all there. Practice."', '"I never rob people I like. It is a short list; well done."'], scorn => ['"I know what is in your coffer. To the penny."', '"Who is minding your house, while you are out here?"'] },
+    mage => { spell => ['Falling Star', 'arcane'], war => .8, gold => 1.6, land => .8, nerve => 1.3, eye => .3, is => 'Digs for old things, and minds being disturbed.', by => ['the Annotated', 'Glass-Eye', 'the Ninth Footnote', 'Ink-to-the-Elbow'],
+        hail => ['"You are not in any of the prophecies. How restful."', '"Do you have a moment to hold this? With tongs, I would suggest."'], scorn => ['"I have calculated your chances. Do sit down."', '"You are standing on my hypothesis."'] },
+    cleric => { spell => ['The Great Bell', 'holy'], war => .7, gold => .8, land => 1.4, nerve => 1.4, eye => .2, is => 'Spreads by kindness, and by fences.', by => ['the Well-Meaning', 'Bell-Tongue', 'of the Open Door', 'the Forgiver'],
+        hail => ['"You look thin. Is anybody feeding you?"', '"All are welcome. Boots off, please."'], scorn => ['"I forgive you in advance."', '"It is for your own good. It nearly always is."'] },
+    shaman => { spell => ['Thunder Called by Name', 'storm'], war => 1, gold => 1.1, land => 1.1, nerve => 1.2, eye => .45, is => 'Listens to the wind, which is sometimes wrong.', by => ['Storm-Uncle', 'the Listener', 'Moon-in-a-Bucket', 'Three-Drums'],
+        hail => ['"The hills said somebody would come. They were rude about your hat."', '"Sit. The rain will want to meet you."'], scorn => ['"The thunder has asked for you by name."', '"The crows voted. It was not close."'] },
+    necromancer => { spell => ['Cold Hands', 'shadow'], war => 1.4, gold => 1, land => 1, nerve => 1.1, eye => .25, is => 'Never short of soldiers, one way or the other.', by => ['the Patient', 'Grave-Warden', 'Last-of-the-Line', 'the Second Opinion'],
+        hail => ['"Do look after yourself. Or do not. I am flexible."', '"I knew your grandmother. I know her quite well, in fact."'], scorn => ['"You would make a splendid sergeant."', '"Fight me or serve me. The order matters less than you think."'] },
 );
 # What is shouted before a charge, by people
 our %CRY = (

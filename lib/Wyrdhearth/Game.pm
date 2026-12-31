@@ -16,11 +16,12 @@ use Wyrdhearth::Save;
 use Wyrdhearth::Fight;
 use Wyrdhearth::Places;
 use Wyrdhearth::Lands;
+use Wyrdhearth::Lords;
 our $VERSION = '1.0.0';
 
 my %MOVE = (UP => [0, -1], DOWN => [0, 1], LEFT => [-1, 0], RIGHT => [1, 0], k => [0, -1], j => [0, 1], h => [-1, 0], l => [1, 0],
     y => [-1, -1], u => [1, -1], b => [-1, 1], n => [1, 1]);
-our %SITE_LOOK = (T => ['O', 'yellow'], D => ['>', 'orange'], W => ['&', 'red'], K => ['&', 'purple'], '+' => ['+', 'ice'], '?' => ['?', 'pink'], H => ['H', 'lime'], C => ['C', 'lime'], X => ['X', 'red']);
+our %SITE_LOOK = (T => ['O', 'yellow'], D => ['>', 'orange'], W => ['&', 'red'], K => ['&', 'purple'], '+' => ['+', 'ice'], '?' => ['?', 'pink'], H => ['H', 'lime'], C => ['C', 'lime'], X => ['X', 'red'], L => ['M', 'pink']);
 our %ELCOL = (phys => 'white', fire => 'orange', frost => 'ice', storm => 'yellow', holy => 'yellow', shadow => 'purple', nature => 'lime', arcane => 'pink');
 
 sub new ($class, %o) { bless { ui => $o{ui}, save => Wyrdhearth::Save->new($o{dir}), pause => $o{pause} // 1 }, $class }
@@ -96,7 +97,7 @@ sub help ($g) {
         ['THE GOAL', 'yellow'], 'Grow strong, defeat the six Wardens in their lairs (&), take the Ember each one guards, then walk into the First Hearth and end the Unlit King.', '',
         ['MOVING', 'yellow'], 'Arrows or h j k l, and y u b n for diagonals. Walk onto a town (O), dungeon (>), wayshrine (+) or curiosity (?) to enter it.',
         'g  travel to a known place    m  world map', 'i  pack and gear              C  character', 'p  draughts and bandages      f  followers and orders', 'r  rest (camp kit helps)      t  tasks',
-        'c  heal, or a lasting spell   e  your companion', '?  this help', 'B  build a hold (level 15)', 'S  save                       Q  save and quit', '',
+        'c  heal, or a lasting spell   e  your companion', 'L  lords of the land', '?  this help', 'B  build a hold (level 15)', 'S  save                       Q  save and quit', '',
         ['TASKS', 'yellow'], 'Notice boards in towns offer work. g lists your tasks first and takes you to each one; so does Enter in the task list (t). To cull foes, go to their region and choose the task again to hunt. The map (m) names every region and marks tasks with !.', '',
         ['DANGER', 'yellow'], 'The panel shows the level of the land you stand in. Two or more above your own is a bad idea. Nights are worse. Roads are safer. Foes match the level shown, give or take one, so easy land stays easy. Travelling with g keeps to safer paths: nothing much above your own level finds you there.', '',
         ['FIGHTING', 'yellow'], 'a attack, 1-6 or c for skills, d defend (halves blows, gathers focus), i items, o follower orders, f flee. Left and right choose a target. Every kind of foe has a weakness: the dead hate holy fire, beasts fear flame.', '',
@@ -113,6 +114,8 @@ sub help ($g) {
         ['GUILDS', 'yellow'], 'Every craft has a guild with a hall in every town. At levels 5, 10, 15 and 20 you can stand trial there for a higher rank: one fight, alone, against the master. Nobody dies of it. Each rank gives +2% power and +5 health.', '',
         ['WON LAND', 'yellow'], 'The map changes where you have won: around your land as the Founding goes on, around your hold as it grows, and wherever you clear a dungeon, beat a Warden or break a war host. You meet far less trouble on tamed ground.', '',
         ['ARMIES', 'yellow'], 'At your hold, build dwellings and hire soldiers of your own people and craft. New ones come every week, and a dwelling can be improved, with everyone from it. A first-aid tent mends stacks in battle and saves some of the fallen. Choose who marches with you, and go and meet the war hosts (X on the map) before they come to your gate.', '',
+        ['RIVAL LORDS', 'yellow'], 'From level 9 four other lords roam the map (L), plunder dungeons, claim land in their own colours and raise holds (M). Press L to see how everyone stands, what they are up to, and to ride to them. On the road you can talk, trade news, make a truce, duel, or give battle. Each wants different things. A lord who neither likes nor fears you will march on your hold: you get a warning, and time to meet them, man the walls, or pay.', '',
+        ['SIEGES', 'yellow'], 'Lay siege to a lord\'s hold with an army. The wall and gate must be battered down (point at them, Enter) unless you have flyers. Take a hold, and you can swear its lord to your service, for gold and soldiers every week, or turn them out and keep the land. Your own walls protect you in the same way: improve them.', '',
         ['ON THE FIELD', 'yellow'], 'Each stack moves and strikes in order of speed. Move the brackets and press Enter: an empty square to go there, a foe to strike or shoot. Tab finds the next foe in reach, c casts your own spell once a round, d digs in, w waits, a lets your captains fight. Guard your archers; strike theirs.', '',
        
         ['DYING', 'yellow'], 'In an ordinary chronicle you wake in town, poorer. In a HARDCORE chronicle you die, the save is erased, and your name is carved in the Hall of the Fallen.'], w => 74);
@@ -270,6 +273,8 @@ sub _turn ($g) {
     my $S = $g->{S};
     return $g->dungeon_turn if $S->{dun};
     $g->draw;
+    if (@{ $S->{news} || [] }) { my $n = shift @{ $S->{news} }; $g->ui->say($n->[0], [@$n[1 .. $#$n]]); return }
+    return $g->siege_due if defined $S->{siege};
     my $k = $g->ui->key;
     my $mv = $MOVE{$k};
     if ($mv) { $g->step(@$mv); return }
@@ -280,7 +285,7 @@ sub _turn ($g) {
 }
 sub common_key ($g, $k) {    # keys that work in the wild and underground
     if ($k eq 'i') { $g->inventory } elsif ($k eq 'C') { $g->sheet } elsif ($k eq 'c') { $g->cast } elsif ($k eq 'a') { $g->shoot } elsif ($k eq 'e') { $g->companion } elsif ($k eq 'p') { $g->use_item } elsif ($k eq 'f') { $g->followers }
-    elsif ($k eq 't') { $g->tasks } elsif ($k eq '?') { $g->help }
+    elsif ($k eq 't') { $g->tasks } elsif ($k eq 'L') { $g->lords_screen } elsif ($k eq '?') { $g->help }
     elsif ($k eq 'S') { $g->store; $g->log('Your chronicle is saved.', 'lime') }
     elsif ($k eq 'Q') { die { quit => 1 } if $g->ui->confirm('Leave', 'Save and return to the title?') }
 }
@@ -305,6 +310,7 @@ sub draw ($g) {    # the overworld
                 my $B = $BIOME{ biome_at($w, $x, $y) };
                 $ch = substr $B->{g}, ($x * 7 + $y * 13 + (($x * $y) % 5)) % length $B->{g}, 1;
                 if ($own && $B->{c} ne '=' && tamed_at($w, $x, $y)) { $ch = substr $own->[0], ($x * 3 + $y * 5) % length $own->[0], 1; $B = { col => $own->[1] } }
+                elsif ($B->{c} ne '=' && (my $o = realm_at($w, $x, $y))) { my $l = $S->{lords}[ $o - 1 ]; my $t = $HEART{ $HOMELAND{ $l->{race} }{ $l->{cls} }[1] }{land}[0]; $ch = substr $t, ($x * 3 + $y * 5) % length $t, 1; $B = { col => $l->{col} } }
                 $col = $night && (($x - $S->{x}) / 1.8)**2 + ($y - $S->{y})**2 > 14 ? 'night' : $B->{col};
             }
             if ($col ne $rc) { $ui->put($r, $rx, $run, $rc) if length $run; ($run, $rc, $rx) = ('', $col, $c) }
@@ -317,14 +323,19 @@ sub draw ($g) {    # the overworld
         next if !$s->{known} || $r < 0 || $c < 0 || $r >= $vh || $c >= $vw;
         my $l = $SITE_LOOK{ $s->{t} };
         $l = ['H', 'f4'] if $s->{t} eq 'H' && $g->h->{won};    # the First Fire can be seen from afar
-        $ui->put($r, $c, $l->[0], $s->{done} ? 'grey' : $l->[1], 1);
+        $ui->put($r, $c, $l->[0], $s->{done} ? 'grey' : $s->{col} || $l->[1], 1);
+    }
+    for my $l (grep { $g->lord_seen($_) && !lord_home($_) } $g->lords) {
+        my ($r, $c) = ($l->{y} - $oy, $l->{x} - $ox);
+        $ui->put($r, $c, 'L', $l->{col}, 3) if $r >= 0 && $c >= 0 && $r < $vh && $c < $vw;
     }
     $ui->put($S->{y} - $oy, $S->{x} - $ox, '@', 'white', 3);
     my $b = $BIOME{ biome_at($w, $S->{x}, $S->{y}) };
     my $s = site_at($w, $S->{x}, $S->{y});
     my $dl = danger_at($w, $S->{x}, $S->{y});
     my $gap = $dl - $g->h->{lvl};
-    $g->panel($C - 28, $R, [$s ? $s->{n} : tamed_at($w, @$S{qw(x y)}) ? "Tamed: $b->{n}" : $b->{n}, 'yellow'], [sprintf('Land level %d: %s', $dl, $gap >= 4 ? 'DEADLY' : $gap >= 2 ? 'dangerous' : $gap >= 0 ? 'even' : 'easy'), $gap >= 4 ? 'red' : $gap >= 2 ? 'orange' : 'lime']);
+    my $rl = realm_at($w, @$S{qw(x y)});
+    $g->panel($C - 28, $R, [$s ? $s->{n} : tamed_at($w, @$S{qw(x y)}) ? "Tamed: $b->{n}" : $rl ? "Land of $S->{lords}[$rl - 1]{short}" : $b->{n}, $rl && !$s ? $S->{lords}[$rl - 1]{col} : 'yellow'], [sprintf('Land level %d: %s', $dl, $gap >= 4 ? 'DEADLY' : $gap >= 2 ? 'dangerous' : $gap >= 0 ? 'even' : 'easy'), $gap >= 4 ? 'red' : $gap >= 2 ? 'orange' : 'lime']);
     $g->draw_log($R - 6, $C, 5);
     $ui->flush;
 }
@@ -366,6 +377,7 @@ sub panel ($g, $x, $R, @place) {
     my $e = keys %{ $h->{embers} };
     $line->("Embers $e/6  " . '*' x $e, 'red') if $e || $h->{lvl} >= 8;
     $line->('HARDCORE', 'red', 1) if $h->{hard};
+    $line->("$_->{short} marches: " . plural(ceil(@{ $_->{goal}{path} } * $Wyrdhearth::Game::STRIDE / 24), 'day'), 'red', 1) for grep { $_->{goal} && $_->{goal}{k} eq 'hero' } $g->lords;
     $y++;
     $line->(@$_) for @place;
     $line->(sprintf('Day %d, %02d:00 %s', @$S{qw(day hour)}, $g->night ? '(night)' : ''), $g->night ? 'night' : 'white');
@@ -381,7 +393,7 @@ sub panel ($g, $x, $R, @place) {
     for (@{ $S->{quests} }) { last if ++$q > 3; $line->(($g->task_done($_) ? '* ' : '- ') . $g->task_short($_), $g->task_done($_) ? 'lime' : 'tan') }
     $y++ if $q && !@sight;
     if ($y < $R - 6) {
-        $line->($_, 'grey') for $S->{dun} ? ('a shoot     c cast', 'x explore   > stairs', 'i pack      C character', 'p draught   f followers', 'Enter use   ? help') : ('g travel    m map', 'i pack      C character', 'p draught   f followers', 'r rest      t tasks', '? help      Q save, quit');
+        $line->($_, 'grey') for $S->{dun} ? ('a shoot     c cast', 'x explore   > stairs', 'i pack      C character', 'p draught   f followers', 'Enter use   ? help') : ('g travel    m map', 'i pack      C character', 'p draught   f followers', 'r rest      t tasks', 'L lords     ? help', 'Q save, quit');
     }
 }
 
@@ -402,8 +414,10 @@ sub step ($g, $dx, $dy) {    # returns true if something happened that should st
     $g->pass($hours, .025);
     my $s = site_at($w, $x, $y);
     if ($s) { $s->{known} = 1; $g->draw; $g->visit($s) unless $s->{done} && $s->{t} ne 'H'; return 1 }
+    if (my $l = $g->lord_at($x, $y)) { $g->draw; $g->meet($l); return 1 }
+    if (my $l = first { max(abs($_->{x} - $x), abs($_->{y} - $y)) < 2 && $_->{regard} <= -30 && $g->at_war($_) && ($_->{met} // -9) < $S->{day} - 2 && !lord_home($_) } $g->lords) { $g->draw; $g->meet($l, 1); return 1 }
     if ($S->{calm} > 0) { $S->{calm}--; return scalar @new }
-    if (chance($B->{enc} * ($g->night ? 1.4 : 1) * (tamed_at($w, $x, $y) ? .3 : 1))) { $S->{calm} = 3; $g->encounter($bk); return 1 }
+    if (chance($B->{enc} * ($g->night ? 1.4 : 1) * (tamed_at($w, $x, $y) ? .3 : realm_at($w, $x, $y) ? .6 : 1))) { $S->{calm} = 3; $g->encounter($bk); return 1 }
     return scalar @new;
 }
 # Time passes: healing by the hour, and once a day everything that happens daily.
@@ -417,6 +431,7 @@ sub pass ($g, $hours, $heal = .025) {
     $g->log("Your $_ fades.", 'orange') for boon_tick($h, $hours);
     $S->{hour} += $hours;
     while ($S->{hour} >= 24) { $S->{hour} -= 24; $S->{day}++; $g->daily }
+    $g->lords_move($hours);
 }
 sub daily ($g) {
     my ($S, $h) = ($g->{S}, $g->h);
@@ -430,6 +445,7 @@ sub daily ($g) {
         if ($CLASS{ $h->{cls} }{join} eq 'drift' && chance(30 + 5 * mod(derive($h)->{pre})) && join_retinue($h)) { $g->log("A new $one has found you.", 'orange') }
     }
     $g->hold_daily if $h->{hold};
+    $g->lords_daily;
     if ($S->{day} % 15 == 0 && (my $s = add_rift($S->{w}, $h->{lvl}))) { $s->{known} = 1; $g->log("The ground opens far away: $s->{n} (level $s->{lv}).", 'pink') }
     $g->store if $S->{day} % 3 == 0;
 }
@@ -452,8 +468,12 @@ sub travel ($g, $all = 0) {
             push @go, sub { $g->go_task($q) };
         }
     }
+    for my $l ($all ? () : grep { $g->lord_seen($_) && !lord_home($_) } $g->lords) {
+        push @rows, { c => $l->{col}, t => sprintf('L %-26s %3d steps', substr($l->{name}, 0, 26), max(abs($l->{x} - $S->{x}), abs($l->{y} - $S->{y}))), d => [$g->lord_card($l, 1), $g->_doing($l)] };
+        push @go, sub { $g->chase($l) };
+    }
     for my $s (@near) {
-        push @rows, { c => $SITE_LOOK{ $s->{t} }[1], t => sprintf('%s %-26s %3d steps', $SITE_LOOK{ $s->{t} }[0], substr($s->{n}, 0, 26), $g->steps_to($s)), d => [[$s->{n}, 'yellow'], ucfirst site_word($s), ($s->{t} =~ /[DWK?]/ ? "Level $s->{lv}" : ()), ($s->{host} ? ('Strength ' . host_strength($s->{host}) . ', yours ' . army_strength($h, $h->{army}), host_lines($s->{host}), "They march on day $s->{till}.") : ()),
+        push @rows, { c => $s->{col} || $SITE_LOOK{ $s->{t} }[1], t => sprintf('%s %-26s %3d steps', $SITE_LOOK{ $s->{t} }[0], substr($s->{n}, 0, 26), $g->steps_to($s)), d => [[$s->{n}, 'yellow'], $s->{t} eq 'L' ? $g->lord_card($S->{lords}[ $s->{lord} ]) : ucfirst site_word($s), ($s->{t} =~ /[DWK?]/ ? "Level $s->{lv}" : ()), ($s->{host} ? ('Strength ' . host_strength($s->{host}) . ', yours ' . army_strength($h, $h->{army}), host_lines($s->{host}), "They march on day $s->{till}.") : ()),
             'Land level ' . danger_at($w, $s->{x}, $s->{y}), ($s->{floors} ? "$s->{floors} floors" : ())] };
         push @go, sub { $g->journey_to($s->{x}, $s->{y}, $s->{n}) };
     }
@@ -529,13 +549,15 @@ sub world_map ($g) {
             next unless known_at($w, $x, $y);
             my $B = $BIOME{ biome_at($w, $x, $y) };
             my $own = $B->{c} ne '=' && tamed_at($w, $x, $y) ? $HEART{ (homeland($g->h))[1] }{land} : undef;
+            if (!$own && $B->{c} ne '=' && (my $o = realm_at($w, $x, $y))) { my $l = $S->{lords}[ $o - 1 ]; $own = [substr($HEART{ $HOMELAND{ $l->{race} }{ $l->{cls} }[1] }{land}[0], 0, 1), $l->{col}] }
             $ui->put($r + 1, $x0 + $c, $own ? substr($own->[0], 0, 1) : substr($B->{g}, 0, 1), $own ? $own->[1] : $B->{col}, $own ? 1 : 0);
         } }
-        for my $s (sort { ($a->{t} =~ /[TWKHCX]/ ? 1 : 0) <=> ($b->{t} =~ /[TWKHCX]/ ? 1 : 0) } grep { $_->{known} } @{ $w->{sites} }) {
+        for my $s (sort { ($a->{t} =~ /[TWKHCXL]/ ? 1 : 0) <=> ($b->{t} =~ /[TWKHCXL]/ ? 1 : 0) } grep { $_->{known} } @{ $w->{sites} }) {
             my ($r, $c) = (int($s->{y} / $fy) + 1, $x0 + int($s->{x} / $fx));
-            $ui->put($r, $c, $SITE_LOOK{ $s->{t} }[0], $s->{done} ? 'grey' : $s->{t} eq 'H' && $g->h->{won} ? 'f4' : $SITE_LOOK{ $s->{t} }[1], 1);
-            $ui->put($r, $c + 2, substr($s->{n}, 0, max(0, $C - $c - 3)), 'yellow') if $s->{t} =~ /[THC]/ && $c + 3 < $C;
+            $ui->put($r, $c, $SITE_LOOK{ $s->{t} }[0], $s->{done} ? 'grey' : $s->{t} eq 'H' && $g->h->{won} ? 'f4' : $s->{col} || $SITE_LOOK{ $s->{t} }[1], 1);
+            $ui->put($r, $c + 2, substr($s->{n}, 0, max(0, $C - $c - 3)), $s->{col} || 'yellow') if $s->{t} =~ /[THCL]/ && $c + 3 < $C;
         }
+        for my $l (grep { $g->lord_seen($_) && !lord_home($_) } $g->lords) { $ui->put(int($l->{y} / $fy) + 1, $x0 + int($l->{x} / $fx), 'L', $l->{col}, 3) }
         for my $a (@aim) { $ui->put(int($a->{y} / $fy) + 1, $x0 + int($a->{x} / $fx), '!', 'white', 3) }
         $ui->put(int($S->{y} / $fy) + 1, $x0 + int($S->{x} / $fx), '@', 'white', 3);
         my ($ky, $kx) = ($R - 3, 1);
@@ -546,7 +568,7 @@ sub world_map ($g) {
             $kx += length($t) + 2;
         }
         $ui->put(0, 1, 'The known world', 'yellow', 1);
-        $ui->put(0, 20, substr("O town > dungeon & lair + shrine ? odd H hold C land X host", 0, $C - 21), 'grey');
+        $ui->put(0, 20, substr("O town > dungeon & lair + shrine ? odd X host L lord M hold", 0, $C - 21), 'grey');
         $ui->put($R - 1, 1, "Seed $w->{seed}. Any key to go back.", 'grey');
         $ui->flush;
         last if $ui->key ne 'RESIZE';
