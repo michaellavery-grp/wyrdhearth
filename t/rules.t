@@ -46,7 +46,9 @@ for my $r (@RACES) { for my $c (@CLASSES) {
 } }
 subtest 'levels' => sub {
     my $h = new_hero(name => 'T', race => 'elf', cls => 'mage', attr => { map { $_ => 10 } @ATTR });
-    is(gain_xp($h, xp_need(1)), 1); is($h->{lvl}, 2); is(gain_xp($h, 1e7), 18, 'stops at 20'); is($h->{lvl}, 20); is($h->{xp}, 0);
+    is(gain_xp($h, xp_need(1)), 1); is($h->{lvl}, 2);
+    is(gain_xp($h, 1e7), 12, 'nobody passes level 14 without land'); ok(land_due($h) && $h->{xp} > 1e6, 'but what they earn is kept');
+    $h->{found} = { done => 1 }; is(gain_xp($h, 0), 6, 'and then it counts'); is($h->{lvl}, 20, 'stops at 20'); is($h->{lvl}, 20); is($h->{xp}, 0);
     is(gain_xp($h, 100), 0);
 };
 subtest 'gear' => sub {

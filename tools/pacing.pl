@@ -10,7 +10,8 @@ for (@kids) { print <$_> }
 sub run {
     my $c = shift; my %t; my $runs = 12;
     for (1 .. $runs) {
-        my $h = new_hero(name => 'T', race => 'human', cls => $c, attr => { map { $_ => 12 } @ATTR }); $h->{attr}{ $CLASS{$c}{key} } = 15;
+        my $h = new_hero(name => 'T', race => 'human', cls => $c, attr => { map { $_ => 12 } @ATTR }); $h->{attr}{ $CLASS{$c}{key} } = 15; $h->{found} = { done => 1 };    # the Founding is not simulated
+       
         my ($f, $dead) = (0, 0); my %hit;
         while ($h->{lvl} < 20) {
             my $lv = $h->{lvl};

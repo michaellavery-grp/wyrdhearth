@@ -2,7 +2,7 @@
 # or text drawn outside the screen is a failure. WYRD_KEYS sets keys per run.
 use strict; use warnings; use Test::More; use FindBin; use lib "$FindBin::Bin/../lib";
 use File::Temp qw(tempdir);
-use Wyrdhearth::Data; use Wyrdhearth::Rules; use Wyrdhearth::World; use Wyrdhearth::Battle; use Wyrdhearth::Game; use Wyrdhearth::UI;
+use Wyrdhearth::Data; use Wyrdhearth::Rules; use Wyrdhearth::World; use Wyrdhearth::Battle; use Wyrdhearth::Game; use Wyrdhearth::UI; use List::Util qw(max min);
 my $N = $ENV{WYRD_KEYS} || 2500;
 my $X = $ENV{WYRD_SEED} || 0;    # added to every seed, for longer hunts
 $SIG{__WARN__} = sub { die "warning: @_" };
@@ -23,6 +23,12 @@ sub hero {
     $g->{S}{ms}{$_} = 1 for grep { $_ <= $lv } $GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL;
     my $d = derive($h); @$h{qw(hp fp)} = @$d{qw(hp fp)};
     return $h;
+}
+sub claim {    # the land, won already, under the hero's feet
+    my $g = shift; my $S = $g->{S}; my $h = $g->h;
+    $S->{y}++ while site_at($S->{w}, @$S{qw(x y)});
+    $h->{found} = { biome => (Wyrdhearth::Game::homeland($h))[0], step => 7, wild => [0, 1, 2], kin => 2, got => 12, need => 12, heart => 1, done => 1, site => scalar @{ $S->{w}{sites} } };
+    add_site($S->{w}, t => 'C', x => $S->{x}, y => $S->{y}, n => 'Testland', lv => 14, known => 1);
 }
 sub drive {    # run code until the keys run out; true if nothing went wrong
     my ($g, $code) = @_;
@@ -59,11 +65,31 @@ if (!$only || $only eq 'places') {
         $h->{hold} = { type => $t, name => 'Testhold', x => $S->{x}, y => $S->{y} - 1, rooms => {}, garrison => 3, stash => [], coffer => 900, raids => 2, next => 4 };
         add_site($S->{w}, t => 'H', x => $S->{x}, y => $S->{y} - 1, n => 'Testhold', lv => 1, known => 1); $S->{y}--;
         my $town = $S->{w}{sites}[ $S->{home} ];
-        ok(drive($g, sub { while (1) { $h->{gold} += 2000; $g->hold_menu; $g->pass(24); $S->{raid} = 1 if chance(20); $g->town($town); $g->event(pick(@EVENTS)) } }), "a $t and a town"); neat($g, $t);
+        ok(drive($g, sub { while (1) { $h->{gold} += 2000; $g->hold_menu; $g->pass(24); $S->{raid} = 1 if chance(20); $g->town($town); $h->{hp} = derive($h)->{hp}; $g->guild; $g->event(pick(@EVENTS)) } }), "a $t and a town"); neat($g, $t);
         cmp_ok($h->{ret}{n}, '>=', 0, 'follower count is sane'); cmp_ok($h->{hold}{garrison}, '>=', 0);
     }
-    my $g = game(30, 100, tempdir(CLEANUP => 1)); hero($g, 'elf', 'mage', 15, 0); $g->{S}{y}++ while site_at($g->{S}{w}, @{ $g->{S} }{qw(x y)});
-    ok(drive($g, sub { until ($g->h->{hold}) { $g->build_hold; my ($x, $y) = ($g->{S}{x} - 1 + int rand 3, $g->{S}{y} - 1 + int rand 3); @{ $g->{S} }{qw(x y)} = ($x, $y) if tile($g->{S}{w}, $x, $y) ne '~' && (site_at($g->{S}{w}, $g->{S}{x}, $g->{S}{y}) || biome_at($g->{S}{w}, $g->{S}{x}, $g->{S}{y}) eq 'road') } }), 'building a hold'); ok($g->h->{hold}, 'it stands');
+    my $g = game(30, 100, tempdir(CLEANUP => 1)); hero($g, 'elf', 'mage', 15, 0); $g->h->{gold} = 9000; claim($g);
+    ok(drive($g, sub { $g->build_hold until $g->h->{hold} }), 'building a hold'); ok($g->h->{hold}, 'it stands');
+}
+if (!$only || $only eq 'lands') {    # the Founding, then armies, by a player who presses anything
+    srand($X + 16);
+    for my $r (@RACES) {
+        my $g = game(@{ pick(@sizes) }, tempdir(CLEANUP => 1));
+        my $h = hero($g, $r, pick(@CLASSES), 14, 0);
+        $h->{lvl} = 9;
+        ok(drive($g, sub { $g->found_check; $h->{found}{charter} = 1; my $n = 0; while ($g->found_on) { my $S = $g->{S}; my $f = $h->{found}; $h->{lvl} = max($h->{lvl}, 9 + min(5, $f->{step})); $h->{hp} = derive($h)->{hp}; $h->{gold} = 3000; $S->{dun} = undef;
+            if (!defined $f->{site}) { my $a = $g->found_aim; @$S{qw(x y)} = @$a{qw(x y)}; $g->found_go } else { $g->land($S->{w}{sites}[ $f->{site} ]) }
+            if ($f->{step} == 3) { $g->_found_next(.1) } } $g->build_hold until $h->{hold} }), "a $r $h->{cls} claims land"); neat($g, "founding $r");
+    }
+    for my $c (@CLASSES) {
+        my $g = game(@{ pick(@sizes) }, tempdir(CLEANUP => 1)); $g->{pause} = 1 if chance(50);
+        my $h = hero($g, pick(@RACES), $c, 20, 0); claim($g); my $S = $g->{S};
+        $h->{hold} = { type => 'lodge', name => 'Testhold', x => $S->{x}, y => $S->{y}, rooms => { walls => 1 }, garrison => 0, stash => [], coffer => 900, raids => 2, next => 400, tent => 1, bolt => 1 }; $h->{found}{site} = undef; site_at($S->{w}, @$S{qw(x y)})->{t} = 'H';
+        ok(drive($g, sub { while (1) { $h->{gold} += 9000; $g->barracks; $g->march; $g->war_daily; $S->{day} += 4; $h->{army}{ pick(qw(t1 t2 t3 cls)) } += 9; $h->{fp} = 60;
+            my ($s) = grep { $_->{t} eq 'X' && !$_->{done} } @{ $S->{w}{sites} }; $g->host_camp($s) if $s; $g->raid_battle if chance(30); $g->travel if chance(20); $g->world_map if chance(10) } }), "a $c leads an army"); neat($g, "army $c");
+        ok(!(grep { $_ < 1 } values %{ $h->{army} }, values %{ $h->{hold}{army} }), 'no empty stacks') or diag(explain($h->{army}, $h->{hold}{army}));
+        cmp_ok($h->{gold}, '>=', 0, 'no debts');
+    }
 }
 if (!$only || $only eq 'far') {    # a long bare corridor with one foe in it
     srand 15;
@@ -138,6 +164,7 @@ if (!$only || $only eq 'fate') {
     $h = hero($g, 'human', 'warrior', 5, 0); $g->{S}{dun} = {};
     ok(!$g->_death('slain by a goose'), 'ordinary death does not'); ok($h->{hp} > 0 && !$g->{S}{dun} && $h->{gold} == 1875, 'you wake poorer');
     $h = hero($g, 'human', 'warrior', 1, 0); $g->xp(1e7);
+    ok($h->{lvl} == 14 && $h->{found} && !$h->{found}{done}, 'the land comes before level 15'); $h->{found}{done} = 1; $g->xp(0);
     ok($h->{lvl} == 20 && $h->{ret} && $h->{gear}{weapon}{n} eq 'Oathcleaver', 'level 20 passed every milestone') or diag($h->{gear}{weapon}{n});
 }
 done_testing;

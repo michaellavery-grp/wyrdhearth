@@ -22,6 +22,9 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - `lib/Wyrdhearth/Data.pm`: every table (races, classes, callings, monsters, items, events, holds). No logic.
 - `Rules.pm`: characters, items, loot, followers, holds. `derive($hero)` computes all totals.
 - `Battle.pm`: the fight engine, with `autoplay` for tests and tools. `Fight.pm`: its screen.
+- `Realm.pm`: tables for guilds, the Founding, armies and war hosts. No logic.
+- `Lands.pm`: same class as Game; guilds, the Founding, won land, dwellings, hosts, raids. `War.pm`: the army battle engine,
+  no screen, with `autoplay` and `forecast`. `Field.pm`: its screen.
 - `World.pm`: overworld and dungeon generation, paths, line of sight.
 - `Game.pm`: title, creation, overworld, encounters, levels, death. `Places.pm`: same class; towns, dungeons, holds.
 - `UI.pm`: widgets over five primitives, with `UI::Term` (Curses) and `UI::Fake` (tests).
@@ -65,6 +68,17 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - Short skills (`self => [status, turns]`) are described by `self_text` in Rules.pm. Its `%w` needs words for every status
   any class uses: `might` was once left out, so two warrior skills showed "Might:  for 3 turns". `boon_text` has the same
   kind of table for `%BOON`. After adding wording like this, print it for all eight classes, not only the one asked about.
+- The Founding: `{found}` = { biome, step (index into `@FOUND`), wild, kin, got, need, tries, charter, site, heart, done }. `land_due`
+  holds a hero at level 14 until `{found}{done}`; `gain_xp` keeps the experience. Any test or tool that levels a hero past 14
+  must set it. Chronicles from before get theirs from `found_check` and `tame_past` in `continue_game`.
+- Guild: rank 0-4 in `{guild}`, trials in `_trial`, big tasks in `_commissions` (offers under `{board}{guild}`). The notice board
+  has only culls and letters. A trial must not call the fight's `finish`, or necromancers raise the guild master.
+- Won land: `{w}{tame}` is rows of 0 and 1 beside `{seen}`. It changes only how land is drawn and how often you meet trouble; the
+  biome underneath stays, so culls and `biome_at` still work. Looks are `{land}` in `%HEART`: keep them unlike any biome's.
+- Armies: home `{hold}{army}`, marching `{army}`, dwellings `{hold}{dw}{unit}{l, stock}`, engines `{hold}{tent}` and `{bolt}`,
+  hosts are sites of type `X` with `{host}` and `{till}`. Followers fight as the stack `ret`. Never leave a stack at 0: delete it.
+- War reports what happens through its `eye` callback, and Field draws it. `War` itself must stay free of any screen, because
+  phase 2 (rival lords who roam, build holds and lay sieges) is meant to use it for battles nobody watches.
 - Tests are not fully repeatable even with `srand`, because Perl's hash order changes on every run. Never let a test depend
   on average luck: give loops a generous limit and a way out. If one fails now and then, run that file ten times.
 - This project is worked on from two computers (macOS, and Windows with WSL). `git fetch` and look before starting, and

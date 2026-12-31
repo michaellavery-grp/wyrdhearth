@@ -10,7 +10,7 @@ use Exporter 'import';
 use Wyrdhearth::Data;
 use Wyrdhearth::Rules;
 our @EXPORT = qw($W $H new_world tile biome_at danger_at site_at add_site reveal_around known_at bfs_path
-    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift site_word nearest_regions);
+    new_floor d_tile d_seen d_light d_see monster_at step_monsters nearest_town add_rift stamp_land seek_land tame tamed_at lay_road site_word nearest_regions);
 our ($W, $H) = (110, 60);
 
 my %CODE = (sea => '~', road => '=', meadow => '"', forest => 'T', hills => 'n', mire => ';', desert => '.',
@@ -200,7 +200,7 @@ sub add_site ($w, %s) {
     return \%s;
 }
 sub site_at ($w, $x, $y) { my $i = $w->{at}{"$x,$y"}; defined $i ? $w->{sites}[$i] : undef }
-sub site_word ($s) { { T => 'town', D => 'dungeon', W => 'warden lair', K => 'the First Hearth', '+' => 'wayshrine', '?' => 'curiosity', H => 'your hold' }->{ $s->{t} } }
+sub site_word ($s) { { T => 'town', D => 'dungeon', W => 'warden lair', K => 'the First Hearth', '+' => 'wayshrine', '?' => 'curiosity', H => 'your hold', C => 'your land', X => 'war host' }->{ $s->{t} } }
 sub tile ($w, $x, $y) { $x < 0 || $y < 0 || $x >= $W || $y >= $H ? '~' : substr $w->{map}[$y], $x, 1 }
 sub biome_at ($w, $x, $y) { $BY{ tile($w, $x, $y) } }
 sub danger_at ($w, $x, $y) { max(1, ord(substr $w->{lvl}[$y], $x, 1) - 64) }
@@ -218,6 +218,47 @@ sub reveal_around ($w, $x, $y, $r) {    # returns sites newly found
     return @new;
 }
 sub nearest_town ($w, $x, $y) { (sort { max(abs($a->{x} - $x), abs($a->{y} - $y)) <=> max(abs($b->{x} - $x), abs($b->{y} - $y)) } grep { $_->{t} eq 'T' && $_->{known} } @{ $w->{sites} })[0] }
+# Land that has been won: {tame} holds rows of 0 and 1, like {seen}. It is drawn in the hero's own style.
+sub tamed_at ($w, $x, $y) { $w->{tame} && $x >= 0 && $y >= 0 && $x < $W && $y < $H && substr($w->{tame}[$y], $x, 1) eq '1' ? 1 : 0 }
+sub tame ($w, $x, $y, $r) {    # returns how many squares are newly won
+    $w->{tame} ||= [map { '0' x $W } 1 .. $H];
+    my $n = 0;
+    for my $q (max(0, $y - $r) .. min($H - 1, $y + $r)) { for my $p (max(0, $x - 2 * $r) .. min($W - 1, $x + 2 * $r)) {
+        next if tile($w, $p, $q) eq '~' || (($p - $x) / 1.7)**2 + ($q - $y)**2 > $r * $r * (.75 + (($p * 7 + $q * 13) % 5) / 10) + .5 || tamed_at($w, $p, $q);
+        substr($w->{tame}[$q], $p, 1) = '1'; $n++;
+    } }
+    reveal_around($w, $x, $y, $r);
+    return $n;
+}
+sub lay_road ($w, $x, $y, $tx, $ty) {
+    my $goal = sub ($p, $q) { $p == $tx && $q == $ty };
+    my $path = bfs_path($x, $y, $goal, sub ($p, $q) { tile($w, $p, $q) !~ /[~^]/ }, $W, $H) || bfs_path($x, $y, $goal, sub ($p, $q) { tile($w, $p, $q) ne '~' }, $W, $H) or return 0;
+    for (@$path) { my ($p, $q) = @$_; substr($w->{map}[$q], $p, 1) = '='; substr($w->{seen}[$q], $p, 1) = '1' }
+    return scalar @$path;
+}
+# The nearest ground of one country that is wild enough to be worth claiming: { x, y, steps, lv }, or undef.
+sub seek_land ($w, $sx, $sy, $biome) {
+    for my $lo (6, 3, 1) {
+        my $ok = sub ($x, $y) { biome_at($w, $x, $y) eq $biome && !$w->{at}{"$x,$y"} && danger_at($w, $x, $y) >= $lo && danger_at($w, $x, $y) <= 13 };
+        my $found = { x => $sx, y => $sy, steps => 0, lv => danger_at($w, $sx, $sy) };
+        return $found if $ok->($sx, $sy);
+        my $p = bfs_path($sx, $sy, $ok, sub ($x, $y) { tile($w, $x, $y) ne '~' && (!$w->{at}{"$x,$y"} || site_at($w, $x, $y)->{done}) }, $W, $H) or next;
+        my ($x, $y) = @{ $p->[-1] };
+        return { x => $x, y => $y, steps => scalar @$p, lv => danger_at($w, $x, $y) };
+    }
+    return undef;
+}
+# A patch of the given country somewhere of middling danger, in a world that has none within reach.
+sub stamp_land ($w, $biome) {
+    for my $try (1 .. 2000) {
+        my ($x, $y) = (5 + int rand $W - 10, 5 + int rand $H - 10);
+        my $l = danger_at($w, $x, $y);
+        next if tile($w, $x, $y) =~ /[~=]/ || (($l < 7 || $l > 11) && $try < 1500) || site_at($w, $x, $y);
+        for my $q ($y - 2 .. $y + 2) { for my $p ($x - 3 .. $x + 3) { substr($w->{map}[$q], $p, 1) = $CODE{$biome} if tile($w, $p, $q) !~ /[~=]/ && (($p - $x) / 1.5)**2 + ($q - $y)**2 < 5 } }
+        return 1;
+    }
+    return 0;
+}
 sub add_rift ($w, $lv) {    # a new dungeon opens somewhere suited to the hero's level
     for (1 .. 400) {
         my ($x, $y) = (4 + int rand $W - 8, 4 + int rand $H - 8);

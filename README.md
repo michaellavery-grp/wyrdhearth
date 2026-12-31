@@ -62,7 +62,9 @@ have WSL yet, run `wsl --install` in PowerShell and restart.
 | 8 | Magic garb made for your craft |
 | 9 | **The Calling**: a title and followers, different for all 56 pairings. A human warrior becomes Captain of the Guard, an orc shaman the Prophet of the Red Moon, a halfling necromancer the Undertaker General |
 | 10 | Your relic weapon finds you |
-| 15 | Build a manor, mage tower, castle, lodge, temple or barrow anywhere in the wild |
+| 5, 10, 15, 20 | A trial for higher rank in your guild |
+| 9-14 | **The Founding**: find a land of your own, tame it, and win it |
+| 15 | Build a manor, mage tower, castle, lodge, temple or barrow on your land, and raise an army |
 | 20 | The summit |
 
 **Winning.** Defeat the six Wardens, take their Embers, and walk into the First Hearth. Winners are
@@ -112,7 +114,7 @@ retry a lock as often as they like.
 **Two blades.** From level 3 a rogue can hold a dagger, dirk or shortsword in the off hand. It strikes after each
 attack, and after each skill aimed at one foe.
 
-**Tasks** come from notice boards in towns. `g` lists them first and takes you there; for a cull it
+**Tasks** come from notice boards in towns, and bigger ones, dungeons and Wardens, from your guild. Either pays. `g` lists them first and takes you there; for a cull it
 finds the nearest patch of the right country, and choosing it again hunts something down. The map
 names every region and marks your tasks with `!`.
 
@@ -177,9 +179,39 @@ reavers. A goblin mage becomes the Grand Explodomancer, adored by fuse-lighters 
 - **How many** you can lead grows with your level and your Presence. A hold adds more, and so does
   its Great Hall. Humans can lead one extra and goblins two.
 
+## Guilds
+
+Every craft has a guild, with a hall in every town: the Broken Shield for warriors, the Quiet Company for rogues
+(ask for a hat in a size that does not exist). There are five ranks. At levels 5, 10, 15 and 20 you can stand trial
+for the next: one fight, alone, against the master. Nobody dies of it, and you can try again. Each rank gives +2%
+power, +5 health and 10% more pay for the guild's commissions.
+
+![A dwarf at the Broken Shield](screenshots/guild.png)
+
+## The Founding
+
+At level 9 your guild has a charter for you. Your people and craft decide what country your land lies in: an elf
+ranger looks for the Green Silence in the deep woods, a dwarf warrior for a bolt-hole in the mountains.
+
+| Level | Step |
+|---|---|
+| 9 | Take up the charter at your guild, find the right country, and search it for the place |
+| 10, 11, 12 | Meet three of the great wild powers that live there. Make peace in the manner of your craft, or fight. Those you win over send their kindred to your army one day |
+| 12 | Drive out twelve of the things that prey on the land |
+| 13 | Raise its heart: plant a world-tree, carve a forge, light a flame, dig a burrow. It gives a lasting bonus, and it draws attackers |
+| 14 | Face the one who says the land is theirs |
+
+Nobody passes level 14 until this is done. Experience you earn meanwhile is kept for you.
+
+**The map changes** where you have won. Your land spreads step by step, in the look of its heart, and grows again with
+your hold and your army. Clearing a dungeon, felling a Warden or breaking a war host tames the ground around it
+too. Trouble finds you far less often there.
+
+![Won land around a mage's hold, among the mountains](screenshots/land.png)
+
 ## Holds
 
-At level 15, stand anywhere in the wild (not on a road) and press `B`. Building takes a week, and
+At level 15, go to your land and raise your hold there. Building takes a week, a road is laid to the nearest town, and
 your craft's favoured hold costs 40% less.
 
 ```
@@ -238,6 +270,27 @@ experienced ones run less.
 | Raid a monster den | 4 | gold and magic gear |
 | Seek a lost relic | 7 | epic or legendary gear |
 
+## Armies
+
+A lord has soldiers. At your hold, **Raise an army** lets you build dwellings and hire who lives in them: five kinds
+from your people, one from your craft, and the kindred of the wild powers you won over. Halflings have archers, centaurs
+and white wizards, elves have dryads and treants. Recruits arrive every week, and a dwelling can be improved, with
+everyone from it. A **first-aid tent** mends your stacks in battle and saves some of the fallen. A **bolt-thrower**
+does the opposite, to the others.
+
+![Hiring dryads](screenshots/army.png)
+
+**War hosts** (`X` on the map) gather near your hold, each stronger than the last. Choose who marches with you and who
+guards the walls, and go and meet them. Your captains tell you what they think of your chances. A host left alone
+comes to your gate, and if you and an army are at home you fight it under your own walls.
+
+**On the field** up to eight stacks a side fight in turns, in order of speed, with their numbers under them. There is
+time for a speech first. Spears stop a charge, archers need guarding, and every soldier can do something of their
+own. You cast one of your own spells or skills each round, and your followers fight as a stack. Losing costs you the army,
+some gold and most of your health, but not your life.
+
+![Cinderbolt lands among the cairn hounds](screenshots/field.png)
+
 ## Keys
 
 | | |
@@ -248,6 +301,7 @@ experienced ones run less.
 | `x` `>` `<` `.` | dungeons: explore (stops beside chests), to the stairs down, to the way out, wait and search |
 | `a` or `c`, then a direction | dungeons: shoot, or cast a skill, from afar. Enter picks the nearest foe. `c` also casts healing anywhere, between fights |
 | `a` `1`-`6` `d` `i` `o` `v` `f` | fights: attack, skills or spells, defend, item, orders, study, flee |
+| arrows, Enter, Tab, `c` `d` `w` `a` `v` | the field: point and act, next foe, spell, dig in, wait, let your captains fight, look closely |
 | `S` `Q` `?` | save, save and quit, help |
 
 Saves live in `~/.wyrdhearth`; set `WYRDHEARTH_HOME` to move them. The game also saves by itself.

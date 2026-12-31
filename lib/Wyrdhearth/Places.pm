@@ -5,6 +5,7 @@ use feature 'signatures';
 no warnings 'experimental::signatures';
 use List::Util qw(max min first shuffle);
 use Wyrdhearth::Data;
+use Wyrdhearth::Realm;
 use Wyrdhearth::Rules;
 use Wyrdhearth::Battle;
 use Wyrdhearth::World;
@@ -14,6 +15,8 @@ our %ELCOL;    # set in Game.pm
 sub visit ($g, $s) {
     my $t = $s->{t};
     return $g->log('Nothing is left here.', 'grey') if $s->{done} && $t ne 'H';
+    return $g->land($s) if $t eq 'C';
+    return $g->host_camp($s) if $t eq 'X';
     if ($t eq 'T') { $g->town($s) } elsif ($t eq 'H') { $g->hold_menu } elsif ($t eq '+') { $g->shrine($s) } elsif ($t eq '?') { $g->curiosity($s) }
     elsif ($t eq 'D') {
         $g->enter_dungeon($s) if $g->ui->confirm($s->{n}, "A dungeon of level $s->{lv}, " . plural($s->{floors}, 'floor') . ' deep' . (($s->{deep} || 1) > 1 ? "; you had reached floor $s->{deep}" : '') . '. ' . $g->_warn($s->{lv}) . ' Go in?');
@@ -49,6 +52,7 @@ sub town ($g, $s) {
             ['Smith: temper gear', 'temper', 'Each step adds 6% to damage or armour. A town smith can manage +3.'], ['Notice board', 'board', 'Paid work.'], ['Temple: blessing (' . (12 * $h->{lvl}) . ' gold)', 'bless', '+8% power and +3% dodge for five days.'],
             ['Tavern: buy a rumour (' . (8 + 4 * $h->{lvl}) . ' gold)', 'rumour', 'Learn of a place you have not seen.']);
         push @m, ["Hire " . ($one =~ /^[aeiou]/ ? 'an' : 'a') . " $one ($hire gold)", 'hire', "Room for $room more $many."] if $h->{ret} && $c->{join} eq 'hire';
+        push @m, ["Guild: $GUILD{ $h->{cls} }[0]" . (guild_due($h) || ($g->found_on && !$h->{found}{charter}) ? ' *' : ''), 'guild', 'Your own craft. Ranks, trials, and the great undertakings that nobody pins to a notice board.'];
         push @m, ['Kennels: buy an animal', 'pets', 'A dog, a cat or a hawk, looking for someone to look after.'] if buys_pets($h) && !$h->{pet};
         push @m, ['Look over your gear', 'gear', 'Open your pack.'], ['Leave', 'leave', 'Back to the road.'];
         $ui->clear;
@@ -69,6 +73,7 @@ sub town ($g, $s) {
         elsif ($a eq 'buy') { my $sh = $S->{shop}{$id}; $sh = $S->{shop}{$id} = { day => $S->{day}, items => shop_stock($h, clamp(max($s->{lv}, $h->{lvl}), 1, 20)) } if !$sh || $S->{day} - $sh->{day} >= 4; $g->market($s, $sh->{items}, 1) }
         elsif ($a eq 'sell') { $g->sell } elsif ($a eq 'temper') { $g->temper(3) } elsif ($a eq 'board') { $g->board($s, $id) } elsif ($a eq 'gear') { $g->inventory }
         elsif ($a eq 'bless') { if ($g->_pay(12 * $h->{lvl})) { $h->{bless} = 5; $ui->say('Temple', 'The priest lights a taper from a taper from a taper. The flame bends toward you. You are blessed for five days.') } }
+        elsif ($a eq 'guild') { $g->guild }
         elsif ($a eq 'pets') { $g->animals($PET_FROM{shop}, 1) }
         elsif ($a eq 'rumour') {
             next if $h->{gold} < 8 + 4 * $h->{lvl} && !$g->_pay(8 + 4 * $h->{lvl});
@@ -225,7 +230,7 @@ sub board ($g, $s, $id) {
         my $o = $b->{offers};
         return $ui->say('Notice board', 'Nothing new. Someone has lost a cat. Come back in a few days.') unless @$o;
         $ui->clear;
-        my ($i) = $ui->menu(title => 'Notice board', text => 'You carry ' . scalar(@{ $S->{quests} }) . ' of 5 tasks. Return to any notice board to be paid.', items => [map { { t => $_->{t}, d => [[$_->{t}, 'yellow'], $_->{d}, '', "Reward: $_->{gold} gold" . ($_->{item} ? ' and a ' . lc($RARITY[ $_->{item} ][0]) . ' item' : ''), "About level $_->{lv}"] } } @$o]);
+        my ($i) = $ui->menu(title => 'Notice board', text => 'You carry ' . scalar(@{ $S->{quests} }) . ' of 5 tasks. Any notice board or guild hall pays for finished work. Greater undertakings are given out at your guild.', items => [map { { t => $_->{t}, d => [[$_->{t}, 'yellow'], $_->{d}, '', "Reward: $_->{gold} gold" . ($_->{item} ? ' and a ' . lc($RARITY[ $_->{item} ][0]) . ' item' : ''), "About level $_->{lv}"] } } @$o]);
         return unless defined $i;
         if (@{ $S->{quests} } >= 5) { $ui->say('Notice board', 'You have enough to do already.'); next }
         my $q = splice @$o, $i, 1;
@@ -249,8 +254,6 @@ sub _offers ($g, $s, $id) {
         my $lv = max(danger_at($w, $x, $y), int($h->{lvl} * .65));
         push @o, { k => 'slay', biome => $b, need => $n, got => 0, lv => $lv, gold => int((9 + 4 * $lv) * $n * .7), xp => .28, t => "Cull $n foes: $BIOME{$b}{n}", d => pick('Travellers are going in and not coming out.', 'The shepherds have begun counting each other.', 'Whatever is out there has learned to use door handles.') . " Defeat $n creatures in $BIOME{$b}{n}." };
     }
-    my @d = sort { abs($w->{sites}[$a]{lv} - $h->{lvl}) <=> abs($w->{sites}[$b]{lv} - $h->{lvl}) } grep { my $t = $w->{sites}[$_]; $t->{t} eq 'D' && !$t->{done} && !$has{$_} } 0 .. $#{ $w->{sites} };
-    if (@d) { my $i = $d[0]; my $t = $w->{sites}[$i]; push @o, { k => 'clear', site => $i, lv => $t->{lv}, gold => 40 + 22 * $t->{lv}, xp => .45, item => $t->{lv} > 7 ? 3 : 2, t => "Clear $t->{n}", d => "Someone should go down into $t->{n} and come back up again. Slay its master and take the hoard." } }
     my @t = sort { danger_at($w, @{ $w->{sites}[$a] }{qw(x y)}) <=> danger_at($w, @{ $w->{sites}[$b] }{qw(x y)}) } grep { $w->{sites}[$_]{t} eq 'T' && $_ != $id && !$has{$_} } 0 .. $#{ $w->{sites} };
     if (@t) { my $i = (first { !$w->{sites}[$_]{known} } @t) // pick(@t); my $t = $w->{sites}[$i]; my $lv = danger_at($w, $t->{x}, $t->{y}); push @o, { k => 'letter', site => $i, lv => $lv, gold => 25 + 12 * $lv, xp => .3, t => "Letter to $t->{n}", d => pick('It is sealed with black wax and warm to the touch.', 'A love letter, by the smell of it.', 'A bill, long overdue.') . " Carry it to $t->{n}. The road goes there." } }
     return @o;
@@ -276,8 +279,11 @@ sub tasks ($g) {
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     my $e = keys %{ $h->{embers} };
     my @w = map { my $s = $_; my $w = $WARDEN{ $s->{warden} }; { t => sprintf('%s %s', $s->{done} ? '*' : '&', $s->{known} ? $w->{n} : 'A Warden you have not found'), c => $s->{done} ? 'lime' : 'red', off => 1, d => $s->{known} ? [[$w->{n}, 'red'], $w->{d}, "$s->{n}, level $s->{lv}", $s->{done} ? 'Defeated. ' . $w->{boon}[1] . ' taken.' : ()] : ['Search the far country. Rumours help.'] } } grep { $_->{t} eq 'W' } @{ $S->{w}{sites} };
-    my ($i, $k) = $ui->menu(title => "Tasks   Embers $e/6", nonum => 1, keys => 'd', help => 'Enter goes there, d gives up a task', items => [(map { { t => $g->task_line($_), c => $g->task_done($_) ? 'lime' : 'white', d => [[$_->{t}, 'yellow'], $_->{d}, $g->task_done($_) ? ['Done! Visit any notice board.', 'lime'] : (), "Reward: $_->{gold} gold"] } } @{ $S->{quests} }), @w]);
-    return unless defined $i && $i < @{ $S->{quests} };
+    my $land = $g->found_on ? 1 : 0;
+    my ($i, $k) = $ui->menu(title => "Tasks   Embers $e/6", nonum => 1, keys => 'd', help => 'Enter goes there, d gives up a task', items => [($land ? { t => 'Your land: ' . $g->found_short, c => 'yellow', d => [[ucfirst((homeland($h))[3]), 'yellow'], $g->found_text] } : ()), (map { { t => $g->task_line($_), c => $g->task_done($_) ? 'lime' : 'white', d => [[$_->{t}, 'yellow'], $_->{d}, $g->task_done($_) ? ['Done! Any notice board or guild hall will pay.', 'lime'] : (), "Reward: $_->{gold} gold"] } } @{ $S->{quests} }), @w]);
+    return unless defined $i;
+    if ($land && !$i--) { return $k eq 'd' ? undef : $g->found_go }
+    return unless $i < @{ $S->{quests} };
     if ($k eq 'd') { splice @{ $S->{quests} }, $i, 1 if $ui->confirm('Give up', 'Tear up this notice?') } else { $g->go_task($S->{quests}[$i]) }
 }
 
@@ -720,6 +726,7 @@ sub dungeon_use ($g) {
         $g->loot($big && chance(45) ? random_unique($h, $s->{lv} + 1) : make_item($s->{lv} + 1, max($big ? 4 : $s->{lv} > 5 ? 3 : 2, roll_rarity($s->{lv}, 40)), hero => $h));
         $g->xp(int(xp_need(min($h->{lvl}, $s->{lv} + 1)) * .25));
         $g->log("$s->{n} is cleared.", 'lime');
+        $g->win_ground($s->{x}, $s->{y}, $big ? 5 : 2);
         if ($ui->confirm('Leave', 'There is nothing more to fear here. Return to the surface?')) { $S->{dun} = undef; $S->{calm} = 4 }
         $g->store;
     }
@@ -786,10 +793,13 @@ sub build_hold ($g) {
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     return $ui->say('Build', "You own nothing but what you carry. At level $HOLD_LEVEL you may raise a hold of your own.") if $h->{lvl} < $HOLD_LEVEL;
     return $ui->say('Build', "You already have a home: " . hold_name($h->{hold}) . '.') if $h->{hold};
-    return $g->log('Something already stands here.', 'grey') if site_at($S->{w}, @$S{qw(x y)});
+    my $f = $h->{found} || {};
+    my $land = (homeland($h))[3];
+    return $ui->say('Build', ["Your people will not hear of living anywhere but $land, and it is not yours yet.", '', $g->found_text]) unless $f->{done};
+    my $site = site_at($S->{w}, @$S{qw(x y)});
+    return $ui->say('Build', "Your hold belongs in $land. Press g and choose it to go there.") unless $site && $site->{t} eq 'C';
     my $b = biome_at($S->{w}, @$S{qw(x y)});
-    return $g->log('Not on the road. People would complain.', 'grey') if $b eq 'road';
-    my ($i) = $ui->menu(title => "Raise a hold here, in $BIOME{$b}{n}?   Gold $h->{gold}", items => [map { my $t = $_; my $k = $HOLD{$t}; { t => sprintf('%-15s %5d%s', $k->{n}, hold_cost($h, $t), kindred($h, $t) ? ' *' : ''), c => hold_cost($h, $t) > $h->{gold} ? 'grey' : kindred($h, $t) ? 'yellow' : 'white',
+    my ($i) = $ui->menu(title => "Raise a hold in $land?   Gold $h->{gold}", items => [map { my $t = $_; my $k = $HOLD{$t}; { t => sprintf('%-15s %5d%s', $k->{n}, hold_cost($h, $t), kindred($h, $t) ? ' *' : ''), c => hold_cost($h, $t) > $h->{gold} ? 'grey' : kindred($h, $t) ? 'yellow' : 'white',
         d => [(map { [$_, 'tan'] } map { substr $_, 0, 22 } @{ $k->{art} }), [$k->{n}, 'yellow'], $k->{d}, [$k->{perk}, 'lime'], "Followers +$k->{cap}, defence $k->{wall}", kindred($h, $t) ? ['Favoured by your craft', 'yellow'] : ()] } } @HOLDS]);
     return unless defined $i;
     my $t = $HOLDS[$i];
@@ -799,9 +809,11 @@ sub build_hold ($g) {
     $h->{gold} -= hold_cost($h, $t);
     $g->pass(24 * 7, .1);
     $h->{hold} = { type => $t, name => $n, x => $S->{x}, y => $S->{y}, rooms => {}, garrison => 0, stash => [], coffer => 0, raids => 0, next => $S->{day} + 12 + int rand 6 };
-    add_site($S->{w}, t => 'H', x => $S->{x}, y => $S->{y}, n => $n, lv => 1, known => 1);
-    $ui->say($n, [(map { [$_, 'tan'] } @{ $HOLD{$t}{art} }), '', 'A week of hammering, shouting and one memorable argument about windows. Then, one evening, you light the first fire in the grate, and sit down in front of it, and it is yours.', '', [$HOLD{$t}{perk}, 'lime']], w => 60);
+    @$site{qw(t n lv)} = ('H', $n, 1);
+    $ui->say($n, [(map { [$_, 'tan'] } @{ $HOLD{$t}{art} }), '', 'A week of hammering, shouting and one memorable argument about windows. Then, one evening, you light the first fire in the grate, and sit down in front of it, and it is yours.', '', [$HOLD{$t}{perk}, 'lime'], '', ['Word travels. By morning there is a queue at the gate, asking where to sign: see "Raise an army".', 'yellow']], w => 60);
     $g->log("You have built $n.", 'yellow');
+    $g->tame_land;
+    if (my $t = nearest_town($S->{w}, @$S{qw(x y)})) { $g->log("A new road runs from $n to $t->{n}.", 'tan') if lay_road($S->{w}, @$S{qw(x y)}, @$t{qw(x y)}) }
     $g->store;
     $g->hold_menu;
 }
@@ -809,6 +821,7 @@ sub hold_daily ($g) {
     my ($h, $S) = ($g->h, $g->{S});
     my $k = $h->{hold};
     $k->{coffer} += hold_income($h);
+    $g->war_daily;
     my $gd = $k->{rooms}{garden} || 0;
     if ($gd && $S->{day} % 3 == 0) { $k->{brew}{ $h->{lvl} > 16 ? 'heal3' : 'heal2' } += $gd; $k->{brew}{focus}++ }
     if ($k->{exp} && $S->{day} >= $k->{exp}{back}) { $k->{exp}{ready} = 1; $g->log("Word from $k->{name}: your expedition is back.", 'orange') if !$k->{exp}{told}++ }
@@ -816,7 +829,8 @@ sub hold_daily ($g) {
         $k->{next} = $S->{day} + 11 + int rand 9;
         my $here = !$S->{dun} && $S->{x} == $k->{x} && $S->{y} == $k->{y};
         if ($here) { $S->{raid} = 1; return }
-        my ($a, $dd) = (raid_strength($h), hold_defence($h));
+        my ($a, $dd) = (raid_strength($h), hold_defence($h) + int(army_strength($h, $k->{army}) / 12));
+        if (my $x = delete $k->{foe}) { $a = max($a, 30 + int(host_strength($x) / 10)) }
         $k->{raids}++;
         if ($dd >= $a) { my $n = int(40 + $a * 2); $k->{coffer} += $n; $g->log("Raiders broke on the walls of $k->{name} ($a against $dd). $n gold of spoils.", 'lime') }
         else {
@@ -831,6 +845,8 @@ sub _raid_here ($g) {
     my $k = $h->{hold};
     delete $S->{raid};
     $k->{raids}++;
+    return $g->raid_battle if army_size($k->{army}) + army_size($h->{army}) > 0;
+    delete $k->{foe};
     $ui->say('Raid!', "Torches on the hill, and too many of them. They have come for $k->{name}, and they did not expect you to be in.");
     my $pool = biome_at($S->{w}, $k->{x}, $k->{y});
     my $n = hold_defence($h) >= raid_strength($h) ? 2 : 4;
@@ -905,6 +921,7 @@ sub hold_menu ($g) {
     my ($h, $S, $ui) = ($g->h, $g->{S}, $g->ui);
     my $k = $h->{hold} or return;
     my $cur = 0;
+    $g->war_state;
     while (1) {
         $g->_raid_here if $S->{raid};
         my (undef, $one, $many) = calling($h);
@@ -912,6 +929,8 @@ sub hold_menu ($g) {
         my $lib = $k->{exp};
         my $brew = join ', ', map { "$k->{brew}{$_} $CONSUM{$_}[0]" } grep { $k->{brew}{$_} } sort keys %{ $k->{brew} || {} };
         my @m = (['Rest until morning', 'rest', 'Your own bed. Heals everyone with you.'], ["Empty the coffer ($k->{coffer} gold)", 'coffer', 'Income ' . hold_income($h) . ' gold a day.'], ['Improve the hold', 'rooms', map { sprintf '%s %d', $ROOM{$_}[0], $k->{rooms}{$_} || 0 } @ROOMS]);
+        push @m, [sprintf('Raise an army (%d)', army_size($k->{army}) + army_size($h->{army})), 'army', 'Build dwellings, hire soldiers of your people and craft, and buy a first-aid tent or a bolt-thrower.'];
+        push @m, [sprintf('March or stay (%d with you, %d here)', army_size($h->{army}), army_size($k->{army})), 'march', 'Choose who marches with you against war hosts (X on the map). The rest guard the hold.'] if army_size($k->{army}) + army_size($h->{army});
         push @m, ["Garrison ($k->{garrison} $many)", 'garrison', 'Defence ' . hold_defence($h) . '. Raids so far: ' . $k->{raids}, "The next will be about " . (40 + 6 * $k->{raids}) . '.'] if $h->{ret};
         push @m, [$lib ? $lib->{ready} ? 'Greet your expedition' : "Expedition: back on day $lib->{back}" : 'Send an expedition', 'exp', 'Followers sent abroad come back with gold, maps or treasure. Mostly.'] if $h->{ret};
         push @m, ["Collect draughts ($brew)", 'brew', 'Fresh from the garden.'] if $brew;
@@ -935,6 +954,8 @@ sub hold_menu ($g) {
             $k->{garrison} += $n; $h->{ret}{n} -= $n;
         }
         elsif ($a eq 'exp') { $g->_expedition($k) }
+        elsif ($a eq 'army') { $g->barracks }
+        elsif ($a eq 'march') { $g->march }
         elsif ($a eq 'fire') { $g->first_fire }
     }
     $g->store;

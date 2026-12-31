@@ -8,12 +8,13 @@ use POSIX qw(floor ceil);
 use List::Util qw(sum0 max min shuffle first);
 use Exporter 'import';
 use Wyrdhearth::Data;
+use Wyrdhearth::Realm;
 
 our $MAX_LEVEL = 20;
 our $PET_LEVEL = 3;
 our ($GARB_LEVEL, $CALLING_LEVEL, $RELIC_LEVEL, $HOLD_LEVEL) = (8, 9, 10, 15);
 
-our @EXPORT = qw(new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest best_slot off_hand casts find_chance tinker_chance force_chance lasting boon_cast boon_tick boon_text self_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
+our @EXPORT = qw(land_due guild_rank guild_due guild_title new_pet pet_up pet_max pet_dmg pet_bond pet_rest pet_mend pet_ails ret_mend party_rest best_slot off_hand casts find_chance tinker_chance force_chance lasting boon_cast boon_tick boon_text self_text ret_tier skill_from skill_tidy skill_of skill_list skill_level skill_free skill_slots skill_val skill_text skill_learn skill_set band_size has_party pet_title roll_pet pet_price $PET_LEVEL $MAX_LEVEL $GARB_LEVEL $CALLING_LEVEL $RELIC_LEVEL $HOLD_LEVEL
     roll pick chance clamp weighted reseed mod roll_attrs new_hero derive xp_need gain_xp raise_attr abilities
     make_item roll_rarity item_name item_lines item_value sell_price can_use equip unequip make_relic make_garb
     make_unique temper_cost temper_max calling calling_cap muster ret_rank ret_unit join_retinue wages add_con rnd_name
@@ -88,6 +89,8 @@ sub derive ($h) {
         my $lib = $k->{rooms}{library} || 0;
         $d{xp} += 5 * $lib; $d{pow} += 3 * $lib;
     }
+    if (($h->{found} || {})->{heart}) { my $b = $HEART{ $HOMELAND{ $h->{race} }{ $h->{cls} }[1] }{b}; $d{$_} += $b->{$_} for keys %$b }
+    if (my $n = guild_rank($h)) { $d{pow} += 2 * $n; $d{hp} += 5 * $n }
     my $pet = pet_up($h) ? $PET{ $h->{pet}{k} } : {};
     $d{$_} += $pet->{b}{$_} for keys %{ $pet->{b} || {} };
     $d{fp} += 3 + $l if %$pet && $h->{cls} eq 'mage';    # a familiar holds some of your focus for you
@@ -158,12 +161,18 @@ sub mending ($h) { grep { $_->[4]{heal} && !$_->[4]{mul} } abilities($h) }
 # Archers and spellcasters begin a fight in the open before every foe has closed in.
 sub opens_far ($h) { reach($h) >= 7 || $CLASS{ $h->{cls} }{far} ? 1 : 0 }
 sub xp_need ($l) { int((10 + 6 * $l) * (5 + $l * .8)) }
+# Guild rank, 0 to 4, each worth +2% power and +5 health. Due: the next trial is open at this level.
+sub guild_rank ($h) { $h->{guild} || 0 }
+sub guild_due ($h) { my $n = guild_rank($h) + 1; $n < @GUILD_AT && $h->{lvl} >= $GUILD_AT[$n] ? 1 : 0 }
+sub guild_title ($h) { $GUILD{ $h->{cls} }[1][ guild_rank($h) ] }
+# Nobody passes the level before a hold until their land is won. Experience is kept meanwhile.
+sub land_due ($h) { $h->{lvl} == $HOLD_LEVEL - 1 && !($h->{found} || {})->{done} ? 1 : 0 }
 # Adds experience and returns the number of levels gained. raise_attr is the player's choice.
 sub gain_xp ($h, $n) {
     return 0 if $h->{lvl} >= $MAX_LEVEL;
     $h->{xp} = max(0, $h->{xp} + int($n * (1 + ($n > 0 ? derive($h)->{xp} / 100 : 0))));
     my $up = 0;
-    while ($h->{lvl} < $MAX_LEVEL && $h->{xp} >= xp_need($h->{lvl})) {
+    while ($h->{lvl} < $MAX_LEVEL && !land_due($h) && $h->{xp} >= xp_need($h->{lvl})) {
         $h->{xp} -= xp_need($h->{lvl}++);
         $up++;
     }
