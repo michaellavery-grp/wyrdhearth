@@ -284,12 +284,13 @@ does the opposite, to the others.
 guards the walls, and go and meet them. Your captains tell you what they think of your chances. A host left alone
 comes to your gate, and if you and an army are at home you fight it under your own walls.
 
-**On the field** up to eight stacks a side fight in turns, in order of speed, with their numbers under them. There is
-time for a speech first. Spears stop a charge, archers need guarding, and every soldier can do something of their
+**On the field** up to eight stacks a side fight in turns, in order of speed, with their numbers under them on
+a bar that shrinks as they fall. The field grows with your terminal: in a big window each stack is a small crowd. There
+is time for a speech first. Spears stop a charge, archers need guarding, and every soldier can do something of their
 own. You cast one of your own spells or skills each round, and your followers fight as a stack. Losing costs you the army,
 some gold and most of your health, but not your life.
 
-![Cinderbolt lands among the cairn hounds](screenshots/field.png)
+![Stag riders charge the cairn hounds, in a large window](screenshots/field.png)
 
 ## Rival lords
 
@@ -308,7 +309,7 @@ the day; a mage would rather be left alone with a dungeon. If one is marching on
 it, and the winner takes a prize), or give battle. What they have plundered, they carry, and you can win it.
 
 **Sieges** work both ways. A wall with a gate stands across the field, with archers on it, and whoever is outside must
-batter through, fly over, or shoot across. If you are at home when a lord comes you can man the walls, pay them, or bar
+batter through (`Tab` finds the gate, Enter attacks it), fly over, or shoot across. If you are at home when a lord comes you can man the walls, pay them, or bar
 the door and hope. If you are away, those you left behind manage by themselves; a sacked hold loses gold, a level of one of its
 rooms, and some border land, but never the hold itself.
 

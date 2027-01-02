@@ -31,7 +31,7 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - `UI.pm`: widgets over five primitives, with `UI::Term` (Curses) and `UI::Fake` (tests).
 - `Save.pm`: JSON saves and the Hall of the Fallen.
 
-- `screenshots/`: images for the README, 100 x 30. Take them from the real game with invented heroes in a temporary
+- `screenshots/`: images for the README, 100 x 30 (`field.png` is 178 x 44). Take them from the real game with invented heroes in a temporary
   `WYRDHEARTH_HOME`, never from anyone's saves. Retake them when a screen changes.
 
 ## Conventions and traps
@@ -91,6 +91,10 @@ run in parallel. It fails on any warning, crash, or text drawn off screen.
 - Sieges: `walls` (you are inside) or `fwalls` (they are), 1-3. The wall is `{rock}` 3, the gate 4, and `{brick}` is what each still
   takes. Even odds, played by the captains, are at about .85 of the enemy's strength in the open, 1.0 against walls and .7 behind them.
 - A lord's strength is held near the hero's by `lord_cap`. After changing it, play 200 days with nobody at the keys (see `t/lords.t`).
+- The field has no message log, at the user's wish: losses, misses, fear and the rest appear on the squares (`word`, `cry` and `hit` events in
+  `watch`), and the yellow part of a bar is what fell since the last order. A new thing that `War` says needs a `see` as well, or nobody
+  will notice it. `g` still shows the whole story. `origin` sizes the squares to the terminal (80x24 up to about 180x44); `figures` fills them.
+- Every `%SPRITE` has three forms: two lines of 5, one letter, three lines of 6 (`%BIG`). `t/field.t` checks them, and the screen at six sizes.
 - War reports what happens through its `eye` callback, and Field draws it. `War` itself must stay free of any screen, because
   it is also played with nobody watching, by `forecast` and by the tests.
 - Tests are not fully repeatable even with `srand`, because Perl's hash order changes on every run. Never let a test depend

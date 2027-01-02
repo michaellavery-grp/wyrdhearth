@@ -270,6 +270,7 @@ our %HOST = (
         ['shadow hound', 'shadow hounds', 't3', 'fiend', 'beast', 'purple', 1, 1.1, 7, {}], ['night-eater', 'night-eaters', 't4', 'fiend', 'giant', 'night', 1.15, 1.05, 4, { drain => 1 }], ['hollow angel', 'hollow angels', 't5', 'spirit', 'angel', 'purple', 1.05, 1.1, 7, { fly => 1, noret => 1 }]] },
 );
 # Two rows of five, facing right; the other side is drawn mirrored. Last: one figure in a crowd.
+# Small, two lines of 5; one letter for a crowd; and large, three lines of 6. All face right.
 our %SPRITE = (
     foot => [' O_/ ', '/|\  ', 'i'], shield => [' O [)', '/|-[)', 'i'], spear => [' O---', '/|\  ', '/'], bow => [' O |)', '/|-|>', '}'],
     priest => [' O +-', '/#\| ', '+'], wizard => [' ^  *', '/O\_|', '*'], drum => [' O_, ', '/|(_)', 'o'], bomb => [' O_o*', '/|\  ', 'o'],
@@ -278,6 +279,32 @@ our %SPRITE = (
     tree => ['(@@@)', '_/|\_', 'T'], dryad => [' @o@ ', ' )|( ', 'Y'], ghost => [' .-. ', '~(oo)', '~'], skull => [' .o. ', '/|=|/', 'i'],
     giant => [' (O) ', '/[#]\\', 'H'], golem => [' [o] ', '/[=]\\', 'H'], angel => ['\ O /', ' )|( ', 'V'],
 );
+my %BIG = (
+    foot => ['  O  /', ' /|\\/ ', ' / \\  '],
+    shield => ['  O.-.', ' /#|+|', ' / \\-\''],
+    spear => ['  O   ', '--|-->', ' / \\  '],
+    bow => ['  O |\\', ' /|-|>', ' / \\|/'],
+    priest => ['  O  +', ' /#\\-|', ' /_\\ |'],
+    wizard => ['  ^  *', ' (o)-|', ' /_\\ |'],
+    drum => ['  O //', ' /|(=)', ' / \\  '],
+    bomb => ['  O ,*', ' /|(@)', ' / \\  '],
+    rider => ['   O_/', '~(##)>', ' /\\ /\\'],
+    centaur => ['   O_)', '~(##| ', ' /\\ |\\'],
+    beast => ['    /^', '~(--\'>', ' /| |\\'],
+    bear => [' .--n.', '(   "<', ' ww ww'],
+    mammoth => [' .--.,', '/||  J', ' || ||'],
+    bird => ['\\\\  //', ' \\\\//>', '  \\^  '],
+    dragon => ['/\\ /o<', '\\ \\/\' ', '~(#\\_ '],
+    bug => ['\\ ,, /', '<(oo)>', '/ ^^ \\'],
+    tree => [' @@@@ ', '(@@@@)', ' _||_ '],
+    dryad => ['  @o@ ', '  )|(-', '  /_\\ '],
+    ghost => ['  .-. ', ' (o o)', '~~~~\' '],
+    skull => [' (oo) ', ' /=|=/', ' / \\  '],
+    giant => ['  (O) ', ' /###\\', ' [] []'],
+    golem => [' [oo] ', '[/==\\]', ' [] []'],
+    angel => [' \\\\O//', '  )|( ', '  /_\\ '],
+);
+push @{ $SPRITE{$_} }, @{ $BIG{$_} } for keys %BIG;
 # How the followers of each fighting style stand in a battle: [sprite, traits]
 our %RETAINER = (
     guard => ['shield', { wall => 1 }], volley => ['bow', { shoot => 12 }], ambush => ['foot', { noret => 1 }], spell => ['wizard', { shoot => 10, magic => 1 }],

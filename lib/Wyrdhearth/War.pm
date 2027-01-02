@@ -204,8 +204,8 @@ sub ready ($w) {
             delete $s->{st}{$k} if --$f->[0] < 1;
         }
         next if $s->{n} < 1;
-        if (delete $s->{st}{stun}) { $w->say(label($s) . ' stand dazed.'); $w->_done; next }
-        if (!$s->{side} && $w->{morale} < 0 && chance(-5 * $w->{morale})) { $w->say(label($s) . ' look at each other, and do not move.'); $w->_done; next }
+        if (delete $s->{st}{stun}) { $w->say(label($s) . ' stand dazed.'); $w->see('word', to => $s, t => 'dazed'); $w->_done; next }
+        if (!$s->{side} && $w->{morale} < 0 && chance(-5 * $w->{morale})) { $w->say(label($s) . ' look at each other, and do not move.'); $w->see('word', to => $s, t => 'afraid'); $w->_done; next }
         return $s;
     }
     return undef;
@@ -238,13 +238,14 @@ sub _round ($w) {
     if (my $l = $w->{lord}) {    # the other lord has a spell too
         my ($name, $el) = @{ $LORD{ $l->{cls} }{spell} };
         if (my $t = pick(grep { worth($_) } $w->all(0))) {
+            $w->see('cry', t => "$l->{name}: $name!");
             $w->see('shot', x => $COLS, y => 0, to => $t, side => 1, ch => '*', col => 'pink');
             my $n = $w->_harm($t, $LEAD[2] * $l->{lvl} * (.8 + rand .4) * ($w->{buff}{guard} ? .75 : 1), $el);
             $w->say("$l->{name}: $name! " . ($n ? "$n of " . label($t) . ' fall.' : ucfirst(label($t)) . ' stagger.'));
         }
     }
     if (defined $w->{siege} && (my $lv = $w->{tower}) && %{ $w->{brick} }) {    # archers on the wall
-        if (my $t = pick($w->all(1 - $w->{siege}))) { my $n = $w->_harm($t, $TOWER * $lv * (.8 + rand .4)); $w->say('Archers on the wall find ' . label($t) . ($n ? ": $n fall." : '.')) }
+        if (my $t = pick($w->all(1 - $w->{siege}))) { $w->see('shot', x => $w->{siege} ? $COLS - 4 : 3, y => 2, to => $t, side => $w->{siege}, ch => '-', col => 'white'); my $n = $w->_harm($t, $TOWER * $lv * (.8 + rand .4)); $w->say('Archers on the wall find ' . label($t) . ($n ? ": $n fall." : '.')) }
     }
     $w->{cast} = 0;
     $w->{queue} = [sort { $w->speed($b) <=> $w->speed($a) || $a->{side} <=> $b->{side} || $a->{id} <=> $b->{id} } shuffle $w->all];
@@ -270,6 +271,7 @@ sub _harm ($w, $t, $dmg, $el = 'phys') {    # returns how many fell
     if (!$t->{n} && $t->{fl}{rise} && !$t->{rose}++) {
         $t->{n} = ceil($t->{start} / 3); $t->{hp} = $t->{mhp};
         $w->say(label($t) . ' burn to ash, and get up again.');
+        $w->see('word', to => $t, t => 'risen!');
         $w->see('mend', to => $t, n => $t->{n});
     }
     return $was - $t->{n};
@@ -295,7 +297,7 @@ sub guess ($w, $s, $t, %o) {
 }
 sub _strike ($w, $s, $t, $verb, %o) {
     my $mul = $o{mul} || 1;
-    if (!$t->{side} && $w->{buff}{evade} && chance(25)) { $w->say(label($s) . " $verb " . label($t) . ', and find nobody there.'); return 0 }
+    if (!$t->{side} && $w->{buff}{evade} && chance(25)) { $w->say(label($s) . " $verb " . label($t) . ', and find nobody there.'); $w->see('word', to => $t, t => 'missed'); return 0 }
     my $dmg = $w->guess($s, $t, %o) * $mul * (.85 + rand .3);
     my $before = worth($t);
     my $n = $w->_harm($t, $dmg);
@@ -308,6 +310,7 @@ sub _strike ($w, $s, $t, $verb, %o) {
         next unless chance($p * $odds * $mul);
         $t->{st}{$k} = $k =~ /burn|poison/ ? [3, max(1, $dmg * .2)] : $k eq 'root' ? 2 : $k eq 'fear' ? 2 : 1;
         $w->say(label($t) . ' ' . { root => 'are held fast.', stun => 'are stunned.', fear => 'waver.', burn => 'catch fire.', poison => 'are poisoned.' }->{$k});
+        $w->see('word', to => $t, t => { root => 'held', stun => 'stunned', fear => 'afraid', burn => 'on fire', poison => 'poisoned' }->{$k});
     }
     return $dmg;
 }
@@ -337,7 +340,7 @@ sub act ($w, $what, %o) {
         return 0 if !$r->{$k} || !$r->{$k}[0];
         $w->_walk($s, $k, $r);
     }
-    elsif ($what eq 'defend') { $s->{st}{guard} = 1; $w->say(label($s) . ' dig in.') }
+    elsif ($what eq 'defend') { $s->{st}{guard} = 1; $w->say(label($s) . ' dig in.'); $w->see('word', to => $s, t => 'dig in') }
     elsif ($what eq 'mend') {
         return 0 unless $s->{fl}{heal} && $t && !($t->{side} - $s->{side}) && $t->{n} > 0;
         return 0 unless $w->_mend($t, $s->{n} * $s->{dmg} * .7, label($s) . ' tend');
@@ -371,12 +374,12 @@ sub act ($w, $what, %o) {
         my $v = $w->batter($s);
         my $word = $w->{rock}{$k} == 4 ? 'gate' : 'wall';
         $w->see('wall', x => $o{x}, y => $o{y}, n => int $v);
-        if (($w->{brick}{$k} -= $v) <= 0) { delete $w->{brick}{$k}; delete $w->{rock}{$k}; $w->say(label($s) . " bring down the $word!") }
+        if (($w->{brick}{$k} -= $v) <= 0) { delete $w->{brick}{$k}; delete $w->{rock}{$k}; $w->say(label($s) . " bring down the $word!"); $w->see('cry', t => "The $word is down!") }
         else { $w->say(label($s) . " batter the $word: " . ceil($w->{brick}{$k}) . ' more will do it.') }
     }
     else { return 0 }
     $w->_done;
-    if (!$s->{side} && $s->{n} > 0 && $w->{morale} > 0 && !$s->{again} && chance(4 * $w->{morale})) { $s->{again} = 1; unshift @{ $w->{queue} }, $s; $w->say('Spirits are high: ' . label($s) . ' move again!') }
+    if (!$s->{side} && $s->{n} > 0 && $w->{morale} > 0 && !$s->{again} && chance(4 * $w->{morale})) { $s->{again} = 1; unshift @{ $w->{queue} }, $s; $w->say('Spirits are high: ' . label($s) . ' move again!'); $w->see('word', to => $s, t => 'again!') }
     else { $s->{again} = 0 }
     return 1;
 }
@@ -408,8 +411,8 @@ sub cast ($w, $ab, $t = undef) {
         }
     }
     my $heal = ($e->{heal} || 0) * $w->{d}{power} * 6 + ($e->{drain} || 0) * $sum;
-    if ($heal > 0) { my $s = $w->_worst(0); $s ? $w->_mend($s, $heal, 'It mends') : $w->say('Nobody needs mending.') }
-    if (my $b = $e->{self}) { my $k = $b->[0] eq 'ward' ? 'guard' : $b->[0]; $w->{buff}{$k} = $b->[1] + 1; $w->say(ucfirst field_buff($k) . " for $b->[1] rounds.") }
+    if ($heal > 0) { my $s = $w->_worst(0); $s ? $w->_mend($s, $heal, 'It mends') : do { $w->say('Nobody needs mending.'); $w->see('cry', t => 'Nobody needs mending.') } }
+    if (my $b = $e->{self}) { my $k = $b->[0] eq 'ward' ? 'guard' : $b->[0]; $w->{buff}{$k} = $b->[1] + 1; $w->say(ucfirst field_buff($k) . " for $b->[1] rounds."); $w->see('cry', t => ucfirst field_buff($k) . " for $b->[1] rounds.") }
     return 1;
 }
 sub field_buff ($k) { { guard => 'your army takes a quarter less harm', evade => 'a quarter of the blows at your army miss', might => 'your army does a quarter more harm', haste => 'your army moves two squares farther', regen => 'your army mends each round' }->{$k} }
